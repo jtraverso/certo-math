@@ -25,7 +25,7 @@ certificate was checked — *"verified without a solver"*, *"checked by
 counting, no solver"*, *"by re-running the spec, not by trusting its
 answers"*. The table below is the map; the header is the territory.
 
-## The sixty-seven kinds
+## The seventy kinds
 
 | Kind | What it attests | Solver-free? |
 |---|---|---|
@@ -70,6 +70,9 @@ answers"*. The table below is the map; the header is the territory.
 | `parametric_family` | a parametric program FEASIBLE on a whole box: a family of bases, a witness `N(t)/D(t)` per piece, the pieces covering the box along box cuts and frontiers | **yes**, `A N = D d` multiplied out, every sign by Bernstein, the cover walked |
 | `polynomial_nonneg` | a polynomial >= 0 on a box (cut by a region), or the point where it is negative | **yes**, Bernstein coefficients recomputed, or one evaluation |
 | `assignment` | the largest assignment of items to receivers, and a Hall set showing no larger one; with `resources`, a PHYSICAL assignment beside it (no resource twice on a receiver) and the relaxation's collisions named | **yes**, placements, loads and the Hall bound counted |
+| `weighted_assignment` | the assignment of greatest (or least) total weight, and a price per item and per receiver that no assignment beats | **yes**, the prices checked on every allowed pair and the two totals compared |
+| `state_closure` | every target of a finite game is excluded, round by round -- or a set of states no move excludes, holding a target | **yes**, the targets rebuilt from the model and every response enumerated |
+| `cover_refusal` | these parts are NOT a cover (or partition) of this universe: the elements missed, repeated or foreign | **yes**, counting |
 | `pinned_value` | `cp_r(G)` between two certified bounds -- equal, or the range | **yes**, both halves re-verified and tied to one edge list |
 | `symmetric_inertia` | the inertia of a symmetric rational matrix, PSD, and a vector refuting PSD | **yes**, two rational products: `S A Sᵀ = D`, `S S⁻¹ = I` |
 | `affine_semigroup` | pointedness, cone, group and semigroup membership, a refutation of normality, a proposed Hilbert basis | **yes**, the negatives by redoing the bounded search |

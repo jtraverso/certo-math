@@ -1,4 +1,4 @@
-# Los sesenta y dos comandos
+# Los sesenta y tres comandos
 
 Agrupados por la pregunta que responden, en el mismo orden y con las mismas
 palabras que `certo commands` imprime en tu terminal. Si alguna vez discrepan,
@@ -1751,6 +1751,86 @@ nombre -- "el óptimo de la relajación, NO un packing físico" -- y es PROVED
 solo cuando la asignación física alcanza el objetivo, REFUTED cuando la cota
 de Hall queda por debajo, e INCONCLUSIVE entre medio.
 
+**Pesos** *(0.41)*: `weights={item: w}` o `{item: {receptor: w}}`, exactos,
+pregunta por la MEJOR asignación y no por la más grande. `sense="max"` deja un
+ítem fuera cuando eso pesa más, salvo con `complete=True`; `sense="min"` lee
+los pesos como costos y asigna todos los ítems; `target` es entonces un peso
+total. El certificado, `weighted_assignment`, guarda un precio por ítem y por
+cupo de receptor con `ítem + receptor >= peso` en cada par permitido: ninguna
+asignación pesa más que todos los precios juntos, y esta pesa justo eso.
+Cuando no caben todos los ítems y todos deben entrar, la respuesta es REFUTADO
+con el conjunto de Hall de la pregunta sin pesos. Los pesos y `resources` no
+se combinan. `examples/assignment_weighted.py`.
+
+### `certo closure`
+
+**Pregunta** — Un estado queda excluido cuando hay una jugada tal que, sea
+cual sea la respuesta, alguna elección lleva a un estado excluido antes.
+¿Termina excluido todo objetivo?
+**Spec** — `ClosureSpec`
+**Responde** — las exclusiones, por rondas; o un conjunto de estados que
+ninguna jugada excluye, con el objetivo dentro
+**Certificado** — `state_closure`, **sin solver**: los objetivos y las
+exclusiones iniciales se reconstruyen desde el modelo, cada respuesta se
+vuelve a enumerar, y cada exclusión se apoya solo en rondas ANTERIORES
+**No establece** — que el modelo sea tu objeto. Que un grafo responda a una
+jugada con una de las respuestas listadas, y que renombrar o reordenar no
+cambie nada en él, es la matemática que queda de tu lado.
+
+Es la regla de los intercambios de Kempe, las configuraciones reducibles y las
+extensiones de una precoloración: un estado es una palabra de colores en la
+frontera, una jugada son dos colores, una respuesta empareja los extremos que
+unen los caminos de esos dos colores, y una elección es un conjunto no vacío
+de esos caminos para intercambiar.
+
+    ClosureSpec(positions=6, colours=3, responses="noncrossing",
+                targets="all",
+                initial={"extends": {"vertices": VERTICES}, "among": "states"})
+
+| Campo | Qué dice |
+|---|---|
+| `positions`, `colours` | un estado es una palabra de ese largo en esos colores |
+| `responses` | con qué emparejamientos puede responder la parte oculta: `"signed"` (extremos de igual color con `signs` opuestos, de distinto color con el mismo), `"noncrossing"` (posiciones en orden cíclico), `"any"` |
+| `signs`, `blocks` | un lado por posición; listas de posiciones cuyo orden no importa |
+| `renaming` | los nombres de los colores no importan (por defecto) |
+| `targets` | palabras, dígitos fijos y minúsculas libres (`"0120aa"`), o `"all"` |
+| `initial` | `{"distinct": [posiciones]}`, `{"words": [...]}` o `{"extends": {"vertices": [...]}}` -- la coloración se extiende a esa pieza, cada vértice una lista de aristas, una posición o un nombre. `"among": "states"` lo pide a todo estado, no solo a los objetivos |
+| `rounds` | exclusiones halladas en otra parte, `[["palabra:ab", ...], ...]` |
+
+Un objetivo es un estado solo si todo par de colores tiene alguna respuesta;
+si no la tiene es un error del modelo, y se informa: nunca es una exclusión
+por falta de respuesta.
+
+`examples/closure_birkhoff.py` es el diamante de Birkhoff: 31 coloraciones de
+la frontera, 16 que se extienden, 15 exclusiones en cinco rondas.
+`examples/closure_kempe_gap.py` NO cierra: cinco estados responden a toda
+jugada sin salir de los cinco. Eso refuta la regla en este modelo. No dice que
+algún objeto tenga esos estados.
+
+* `--rounds FILE` -- repite exclusiones halladas en otra parte (un certificado
+  de certo o un JSON con `rounds`; en MCP, `rounds_path`). Si las rondas
+  comprueban y no llegan a todos los objetivos es INCONCLUSO, con los que
+  quedan; la que no comprueba se nombra con la respuesta en que falla.
+* `--no-prune` conserva toda exclusión hallada; por defecto quedan solo las
+  que los objetivos necesitan. No se afirma que sean las mínimas.
+* `--max-states N` -- la búsqueda se detiene ahí y lo dice (200.000 por
+  defecto).
+
+**Un sistema en código.** Si el modelo no cabe en esos campos, da
+`moves(estado)`, `respond(estado, jugada)`, `outcomes(estado, jugada,
+respuesta)` y, si hace falta, `canon(estado)`. El certificado guarda la TABLA
+que escribieron esas funciones. El juego sobre la tabla se comprueba entero;
+que la tabla liste toda respuesta se supone, así que `verify` responde con
+grado `relative` y nombra el supuesto.
+
+**En Lean.** `certo export closure.json --lean` escribe un archivo que no
+importa nada: un verificador de estos juegos, el teorema de que una repetición
+que evalúa a `true` demuestra la conclusión, los datos, y `decide +kernel`. Te
+deja una sola hipótesis, `Realizable`: los estados que muestran tus objetos
+son cerrados bajo las simetrías y responden a cada jugada con uno de los
+emparejamientos. Los emparejamientos se enumeran dentro de Lean, nunca se
+toman del certificado.
+
 ### `certo pin`
 
 **Pregunta** — Un cubrimiento da `cp(G) <= X` y un LP da `cp(G) >= X`: ¿pueden
@@ -2275,10 +2355,10 @@ paso lleva `before`, cada uno de los siguientes parte de la partición que dejó
 el anterior (con los propietarios como quedaron nombrados ahí), y un
 propietario congelado en algún paso queda congelado en todos los siguientes --
 una congelación de un solo paso es otro contrato. Un cambio rechazado es
-REFUTADO **sin certificado**: el detalle nombra el paso, la arista y el
-propietario (`cover.repair.takes_other`), o el saldo (`cover.repair.balance`),
-y `meta.repair_problems` lista las claves -- un rechazo de los datos, no un
-certificado de inadmisibilidad.
+REFUTADO con un certificado `repair_refusal`: el detalle nombra el paso, la
+arista y el propietario (`cover.repair.takes_other`), o el saldo
+(`cover.repair.balance`), y `meta.repair_problems` lista las claves -- un
+rechazo de ESTOS datos, no una prueba de que ningún cambio sirva.
 
 ---
 
@@ -2292,6 +2372,13 @@ con su valor y su elección, y `verify` comprueba cada uno contra sus hijos:
 optimalidad y exhaustividad, sin solver
 (`examples/clique_partition_minimum.py`: el octaedro necesita cuatro cliques).
 Hasta 62 elementos; `--max-states` acota la tabla.
+
+**Una cubierta rechazada también queda sellada** *(0.41)*. Partes que omiten,
+repiten o inventan un elemento devuelven un certificado `cover_refusal`: los
+mismos datos y los elementos en falta, que `verify` vuelve a contar
+(`examples/cover_refused.py`). En una secuencia de reparaciones `max_size`
+acota la partición FINAL; con `max_size_each_step=True` acota además la
+recibida y la que deja cada paso, y se nombra el paso que lo incumple.
 
 **Una reparación rechazada queda sellada.** Una reparación no admisible
 devuelve un certificado `repair_refusal` -- el cambio, el paso que falla y por

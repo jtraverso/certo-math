@@ -8,7 +8,7 @@ Items marked *(user feedback)* come from an external user's report after real
 use; those carry more weight than anything on this list that was invented in
 the abstract.
 
-Last updated: 2026-11-12, at **0.40.0**.
+Last updated: 2026-12-26, at **0.41.0**.
 
 **This file went stale and it cost somebody a review.** A competent reader
 worked through the repository at 0.10.0, found this list still saying "at
@@ -110,6 +110,13 @@ the shape of the corpus LPs all changed the moment they were measured.
 
 | | Item | Effort | Confidence | Radius | Unblocks |
 |---|---|---|---|---|---|
+| **P1** | An EDGE DELETED, or a universe that changes, between two partitions, with the balance per owner: what each owner loses, keeps and is paid *(user feedback)* | **M** | med | high | asked in 4 of the 10 reports on 0.40; joins the row below |
+| **P1** | One report for a batch of certificates, and coverage composed from their obligations, by hash and count | **M** | med | med | *(user feedback)* on 0.40; joins the sealed-batches row |
+| **P2** | Lean export of `linear_system` and of polynomial nonnegativity | **S-M** | med | low | *(user feedback)* on 0.40 |
+| **P2** | Two DRAT certificates that did not verify again in a user's project | **S** | low | med | **Blocked** on the two files |
+| **P2** | `synth` on products of integers under the wall clock that `prove` and `check` have since 0.41 | **S-M** | high | med | the same z3 step that ignores its timeout |
+| **P3** | Symmetries of POSITIONS in `closure` (rotations and reflections of a ring), beside colours and blocks | **S-M** | high | low | larger rings: fewer states, shorter certificates |
+| **P3** | A faster Lean replay for `closure`: 1,200 responses on 12 positions take about 40 s. Kernel-native comparisons and a counting sort were MEASURED and are slower | **M** | low | low | words packed in one numeral, as a proof by hand does |
 | **P1** | `CoverSpec.repair` tied to the BALANCE: scalar cost variables bound to the owners a repair withdraws, under one resource id (r243's acceptance test: setting `F_used = 0` must be refused even though the final cover alone is valid); a declared total balance and final-cost bound for a whole chain; a per-owner summary (kept, withdrawn, inserted, freed, consumed); `frozen_withdrawn` naming the stage that froze the owner | **M** | med | high | the 0.39 sessions: about 75 of 110 files ask for a relative-reconstruction ledger, and several found `repair` already does most of it -- the bridge to the scalar books is what is missing |
 | **P1** | A certificate that a FINITE DOMAIN, or a quotient by symmetry, is complete: the domain declared (generators, bounds, dependent intervals, parity fibres), an explicit permutation action that preserves the data, representatives, a case-to-cover map, and completeness and no-duplicates checked without trusting the generator | **M-L** | med | high | about 60 of the 0.39 files: external auditors checking 12 k to millions of orbits or fibres; `DomainSpec`, `atlas` and `covering` were tried and do not fit |
 | **P1** | A guide for COMBINATORIAL ACCOUNTING: `CoverSpec.repair` with chained stages, the non-vacuity check `prove` already makes, `assign` for integral Hall, `exists`, with three runnable end-to-end examples (synth + repair, Hall + repair, a 3-stage chain) | **S** | high | med | the 0.39 sessions rediscovered `repair` late (r172, r231 withdrew their requests) and ran a non-vacuity guard by hand in five files; nobody used any 0.39 addition |
@@ -123,7 +130,7 @@ the shape of the corpus LPs all changed the moment they were measured.
 | **P3** | A ledger of shared resources: the same base across layers counted once (union, not a sum of per-layer bounds), the `min` of alternative bounds on one residual, an exclusive consumer selector | **M** | low | med | about 24 of the 0.39 files; joins the exchange-contract row |
 | **P3** | HiGHS's MIP cuts read back as certificates. (Warm starts across nodes: MEASURED in 0.34 and not worth it -- HiGHS is 0.03 s of a node; the rest is the exact check) | **M** | low | med | `highspy` is installed and only reached through PuLP |
 | **P2** | Rigorous numerics from FLINT (Arb/Acb): root isolation with error balls plus Sturm counts (comparing algebraic numbers), certified eigenvalue enclosures (spectral bounds of graphs), rigorous integrals in `bounds` | **M** | med | med | `complex_roots`, `acb_mat.eig`, `acb.integral` checked available in python-flint 0.9 |
-| **P3** | Proposers from scipy and networkx: weighted assignment by the Hungarian method (its dual potentials ARE the certificate), graph isomorphism maps by VF2 (checked edge by edge), Bron-Kerbosch for `cliques_of` | **S each** | high | low | installed, unused |
+| **P3** | Proposers from scipy and networkx: graph isomorphism maps by VF2 (checked edge by edge), Bron-Kerbosch for `cliques_of` | **S each** | high | low | installed, unused |
 | **P2** | CEGIS by pieces, with `covering`: when no single candidate works on the whole domain, split it where the counterexamples are and find one candidate per piece; `covering` certifies that the pieces tile the domain. The "selector between bounds" users build by hand | **M-L** | med | med | the CEGIS review (0.34); a user's sessions choose a bound or weight per region by hand |
 | **P3** | The wheel's record, what 0.39 left: the hash of a dependency lock -- there is no lock in this repository to hash, so the decision comes first | **S** | med | low | the wheel row (0.35 report); commit, clean tree and build date shipped in 0.39 |
 | **P2** | Parametric certificates by CEGIS: propose a basis for a region of the parameter, find the t where it fails, split there -- the SEARCH for the family that `parametric_family` (0.39) checks; with one parameter the frontiers are real roots of the numerators, and could be found rather than given | **L** | med | high | the CEGIS review (0.34); the checker shipped in 0.39, the pieces are still the caller's |

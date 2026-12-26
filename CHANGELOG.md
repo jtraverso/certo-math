@@ -6,6 +6,52 @@ payload — each such change says so and what still reads the old shape.
 
 ## [Unreleased]
 
+## [0.41.0] — 2026-12-26
+
+**Finite games on states, a clock that is obeyed, and refusals one can keep.**
+One new command (63) and three new kinds (70); the schema stays 5 and no
+existing payload changes. New API `ClosureSpec`, `AssignmentSpec.weights` /
+`sense` / `complete`, `CoverSpec.max_size_each_step`, `Result.category`,
+`Result.replayable`.
+
+### Added
+
+- **`certo closure`**: is every target of a finite game excluded, round by
+  round, whatever the response? The shape of Kempe exchanges, reducible
+  configurations and extensions of a precolouring. The model is DATA --
+  positions, colours, which pairings a response may use, what is excluded from
+  the start -- so `verify` rebuilds the targets, enumerates every response
+  again and makes each exclusion lean only on earlier rounds. A target that
+  resists gives a set of states no move excludes, certified the same way.
+  `--rounds` replays exclusions found by another program; a system given as
+  functions is certified over the table they wrote, with degree `relative`.
+  Certificate `state_closure`; `examples/closure_birkhoff.py` (Birkhoff's
+  diamond), `examples/closure_kempe_gap.py` (one that does not close).
+- **Its Lean export** imports nothing: a checker, the theorem that a replay
+  evaluating to `true` proves the conclusion, the data, and `decide +kernel`.
+  Lean enumerates the responses itself; no `sorry`, no `native_decide`, no
+  axiom beyond Lean's own.
+- **`assign` with weights**: the best assignment and not the largest, with a
+  price per item and per receiver that no assignment beats
+  (`weighted_assignment`, `examples/assignment_weighted.py`).
+- **A refused cover has a certificate** (`cover_refusal`,
+  `examples/cover_refused.py`): the elements missed, repeated or foreign.
+- **`max_size_each_step`** bounds every partition of a repair chain and names
+  the step that breaks it; `max_size` alone still bounds the final one.
+- **`category` and `replayable`** on every result: a refutation, a refusal of
+  the data and an unanswered question were told apart only by reading the
+  detail.
+
+### Fixed
+
+- **The time limit is a wall clock on products of integers.** z3 does not read
+  its own there: two seconds asked became fifty. `prove`, `check` and the
+  re-solving of their certificates now run that fragment in child processes
+  that are stopped when the time is up. Three settings run side by side, and
+  some questions that timed out now close.
+- `docs/COMMANDS.md` said that a refused repair has no certificate; it has had
+  one, `repair_refusal`, for several releases.
+
 ## [0.40.0] — 2026-11-12
 
 **CEGIS without quantifiers, and a check that did not finish is not a bug.**

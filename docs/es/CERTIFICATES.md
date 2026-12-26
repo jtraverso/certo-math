@@ -25,7 +25,7 @@ certificado en concreto: *"verificado sin solver"*, *"comprobado contando, sin
 solver"*, *"reejecutando el spec, no confiando en sus respuestas"*. La tabla de
 abajo es el mapa; la cabecera es el territorio.
 
-## Los sesenta y siete tipos
+## Los setenta tipos
 
 | Tipo | Qué atestigua | ¿Sin solver? |
 |---|---|---|
@@ -68,6 +68,9 @@ abajo es el mapa; la cabecera es el territorio.
 | `clique_lp` | un óptimo LP sobre todas las cliques de un grafo, sin listarlas | **sí**, aritmética racional y la búsqueda de precios repetida |
 | `polynomial_nonneg` | un polinomio >= 0 en una caja (cortada por una región), o el punto donde es negativo | **sí**, coeficientes de Bernstein recalculados, o una evaluación |
 | `assignment` | la asignación más grande de ítems a receptores, y un conjunto de Hall que muestra que no hay una mayor; con `resources`, una asignación FÍSICA al lado (ningún recurso dos veces en un receptor) y las colisiones de la relajación nombradas | **sí**, asignaciones, cargas y la cota de Hall contadas |
+| `weighted_assignment` | la asignación de mayor (o menor) peso total, y un precio por ítem y por receptor que ninguna asignación supera | **sí**, los precios comprobados en cada par permitido y los dos totales comparados |
+| `state_closure` | todo objetivo de un juego finito queda excluido, ronda a ronda -- o un conjunto de estados que ninguna jugada excluye, con un objetivo dentro | **sí**, los objetivos reconstruidos desde el modelo y cada respuesta enumerada |
+| `cover_refusal` | estas partes NO son un cubrimiento (o partición) de este universo: los elementos que faltan, se repiten o son ajenos | **sí**, contar |
 | `pinned_value` | `cp_r(G)` entre dos cotas certificadas -- iguales, o el rango | **sí**, ambas mitades re-verificadas y atadas a una lista de aristas |
 | `parametric_atlas` | una cota paramétrica en todo un dominio, a partir de N certificados en N cajas | **sí**, cada pieza re-verificada y el cubrimiento recalculado |
 | `parametric_family` | un programa paramétrico FACTIBLE en toda una caja: una familia de bases, un testigo `N(t)/D(t)` por pieza, las piezas cubriendo la caja por cortes de caja y fronteras | **sí**, `A N = D d` multiplicado, cada signo por Bernstein, la cobertura recorrida |

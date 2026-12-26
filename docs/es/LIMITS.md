@@ -69,6 +69,10 @@ La escalera, con números de Ramsey como ejemplo:
   las piezas sean disjuntas en aristas es del contrato `hosting`, con `graph`.
 - `assign` con `resources` certifica una asignación física y la cota de la
   relajación; cuando difieren, la brecha **no** queda certificada en ningún sentido.
+- `closure` decide un juego finito sobre el **modelo declarado**. Que tus
+  objetos respondan a cada jugada como dice el modelo, y que sus simetrías sean
+  las de ellos, es tuyo; cuando un objetivo resiste, la regla falla en el
+  modelo y nada se dice sobre si algún objeto tiene ese estado.
 - Un LP con objetivo cero certifica **factibilidad**, no el óptimo de ningún
   costo; el resultado dice `scope: feasible`.
 
@@ -194,3 +198,11 @@ ahora bajo el menor entre su propio `timeout_ms` y el plazo de la ejecución,
 no empieza si ya pasó, y se detiene dentro de sus bucles largos; `semigroup`
 conserva lo que decidió y marca el resto `undecided`. Un test corre cada motor
 pasado su plazo.
+
+**Y también z3 con productos de enteros (0.41).** z3 mira su reloj entre pasos,
+y en ese fragmento un solo paso puede tardar segundos: dos segundos pedidos se
+volvieron cincuenta. Ahí -- y solo ahí, en `prove`, `check` y al volver a
+resolver sus certificados -- la llamada corre en tres procesos hijos con
+ajustes distintos; se toma la primera respuesta y todos se detienen al
+acabarse el tiempo. Iniciarlos cuesta cerca de un tercio de segundo. `synth`
+aún no lo hace.

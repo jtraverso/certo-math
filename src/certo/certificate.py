@@ -1221,6 +1221,39 @@ def cover_certificate(universe, parts, exact, cliques, multiplicities,
     )
 
 
+def cover_refusal_certificate(universe, parts, exact, found, title="") -> Certificate:
+    """These parts are NOT a cover of this universe, and which elements say
+    so: in no part, in more than one, or not in the universe."""
+    return Certificate(
+        kind="cover_refusal", solver_free=True,
+        payload={"universe": universe, "parts": parts, "exact": bool(exact),
+                 "problems": _cover_problems(found, parts, exact),
+                 "title": title},
+        note_key="cert.note.cover_refusal")
+
+
+def _cover_problems(found, parts, exact) -> dict:
+    """`cover.check`'s findings as a certificate lists them; a doubled element
+    with the parts it is in, which is what anyone looks at first."""
+    from .cover import _key
+
+    text = lambda k: list(k) if isinstance(k, tuple) else k  # noqa: E731
+    holders = {}
+    for i, part in enumerate(parts):
+        for e in part:
+            holders.setdefault(_key(e), []).append(i)
+    return {"foreign": [[i, text(k)] for i, k in found["foreign"]],
+            "missed": [text(k) for k in found["missed"]],
+            "doubled": [[text(k), holders[k]] for k in found["doubled"]]
+            if exact else []}
+
+
+def weighted_assignment_certificate(payload) -> Certificate:
+    """An assignment and the potentials that show none weighs more."""
+    return Certificate(kind="weighted_assignment", solver_free=True,
+                       payload=payload, note_key="cert.note.weighted_assignment")
+
+
 def first_entry_certificate(index, prefix, threshold, direction, strict,
                             step_bound=None, window=None,
                             title="") -> Certificate:
@@ -1503,6 +1536,12 @@ def assignment_certificate(payload) -> Certificate:
     """An integral assignment and the Hall set that shows it is maximum."""
     return Certificate(kind="assignment", solver_free=True, payload=payload,
                        note_key="cert.note.assignment")
+
+
+def state_closure_certificate(payload) -> Certificate:
+    """Targets excluded round by round, or the states no move excludes."""
+    return Certificate(kind="state_closure", solver_free=True, payload=payload,
+                       note_key="cert.note.state_closure")
 
 
 def pinned_value_certificate(payload) -> Certificate:
@@ -3081,7 +3120,9 @@ def _verify_exact_cover(cert, limits) -> VerifyReport:
         from .cover import _key, check_repairs, edges_of, repair_text
 
         steps = p["repair"] if isinstance(p["repair"], list) else [p["repair"]]
-        rep = check_repairs(p["repair"], p["universe"], cliques=p.get("cliques"))
+        rep = check_repairs(p["repair"], p["universe"], cliques=p.get("cliques"),
+                            each_max=int(p["max_size"])
+                            if p.get("max_size_each_step") else None)
         checks.append((t("verify.cover.repair"), rep["ok"],
                        repair_text(rep["problems"]) or t(
                            "verify.cover.repair_detail",
@@ -3827,6 +3868,63 @@ def _zero_combination(A, c) -> bool:
         return False
     return all(sum(c[j] * A[j][r] for j in range(len(A))) == 0
                for r in range(len(A[0]) if A else 0))
+
+
+def _verify_state_closure(cert, limits) -> VerifyReport:
+    """Build the model from its data, list its targets, and play every
+    exclusion again. What the certificate says of itself -- closed, the
+    residual, the counts -- is compared with that and never read."""
+    from . import closure as C
+
+    p = cert.payload
+    checks = []
+
+    def report(ok, detail, warnings=()):
+        return VerifyReport(ok, "state_closure", True, checks=checks,
+                            warnings=list(warnings),
+                            method_key="verify.closure.method", detail=detail)
+
+    try:
+        model = C.model_of(p["model"])
+        targets = model.targets()
+        same = model.data == p["model"]
+        rounds = C.read_rounds(p["rounds"])
+    except C.BadModel as e:
+        checks.append((t("verify.closure.model"), False, str(e)))
+        return report(False, str(e))
+    checks.append((t("verify.closure.model"), same,
+                   t("verify.closure.model_detail", n=len(targets))))
+    rep = C.replay(model, rounds)
+    n = rep["counts"]
+    checks.append((t("verify.closure.rounds"), rep["problem"] is None,
+                   rep["problem"] or t("verify.closure.rounds_detail",
+                                       k=n["exclusions"], rounds=len(rounds),
+                                       responses=n["responses"])))
+    left = [s for s in targets if s not in rep["excluded"]]
+    closed = rep["problem"] is None and not left
+    checks.append((t("verify.closure.coverage"),
+                   p.get("closed") is closed and p.get("residual") == left,
+                   t("verify.closure.coverage_detail", left=len(left),
+                     n=len(targets))))
+    if p.get("closed") is not True:
+        # NOT CLOSED is a claim too: a set of states that keeps the residual
+        # ones in, whatever the move.
+        live = p.get("live")
+        why = C.check_live(model, live, rep["excluded"])
+        if not why and not (left and set(left) <= set(live)):
+            why = t("closure.live.targets")
+        checks.append((t("verify.closure.live"), not why,
+                       why or t("verify.closure.live_detail", n=len(live))))
+    else:
+        checks.append((t("verify.closure.live"), p.get("live") == {}, "-"))
+    checks.append((t("verify.closure.counts"), p.get("counts") == n,
+                   t("verify.closure.counts_detail", **n)))
+    warnings = []
+    if getattr(model, "assumed", False):
+        warnings.append(_note("assumed", "verify.closure.table"))
+    return report(all(c[1] for c in checks),
+                  t("verify.closure.closed" if closed else "verify.closure.open",
+                    n=len(targets), left=len(left)), warnings)
 
 
 def _verify_assignment(cert, limits) -> VerifyReport:
@@ -6667,12 +6765,21 @@ def _verify_core_by_solver(cert, limits) -> VerifyReport:
 
     from .limits import Limits
 
+    from . import isolated
+
     lim = limits or Limits()
-    s = z3.Solver()
-    lim.apply_to(s)
-    for f in z3.parse_smt2_string(cert.payload["core_smt2"]):
-        s.add(f)
-    r = s.check()
+    fs = list(z3.parse_smt2_string(cert.payload["core_smt2"]))
+    if isolated.risky(fs):
+        # z3 does not look at its clock here: a check that stops on time
+        # needs a process that can be stopped.
+        s = isolated.decide(fs, lim)
+        r = {"sat": z3.sat, "unsat": z3.unsat}.get(s.status, z3.unknown)
+    else:
+        s = z3.Solver()
+        lim.apply_to(s)
+        for f in fs:
+            s.add(f)
+        r = s.check()
     ok = r == z3.unsat
     n = len(cert.payload["names"])
     # One name per formula of the core, each once.
@@ -7584,6 +7691,65 @@ def _verify_recurrence_table(cert, limits) -> VerifyReport:
                 t("verify.recurrence.none", n=n, c=len(masks))))
 
 
+def _verify_cover_refusal(cert, limits) -> VerifyReport:
+    """Count again: the parts must fail to cover, by the elements named."""
+    from .cover import NotACover, check
+
+    p = cert.payload
+    try:
+        out = check(p["universe"], p["parts"], exact=bool(p["exact"]))
+    except NotACover as e:
+        return VerifyReport(False, "cover_refusal", True, checks=[
+            (t("verify.cover_refusal.refused"), False, str(e))])
+    same = _cover_problems(out, p["parts"], p["exact"]) == p["problems"]
+    n = {k: len(out[k]) for k in ("foreign", "missed")}
+    n["doubled"] = len(out["doubled"]) if p["exact"] else 0
+    checks = [(t("verify.cover_refusal.refused"), not out["ok"], ""),
+              (t("verify.cover_refusal.elements"), same,
+               t("verify.cover_refusal.counts", **n))]
+    return VerifyReport(not out["ok"] and same, "cover_refusal", True,
+                        checks=checks, method_key="verify.cover.method",
+                        detail=t("verify.cover_refusal.counts", **n))
+
+
+def _verify_weighted_assignment(cert, limits) -> VerifyReport:
+    """The placements are legal, every allowed pair is within its potentials,
+    and the weight equals the bound they give."""
+    from fractions import Fraction
+
+    from . import assignment
+
+    p = cert.payload
+    got = assignment.check_weighted(p)
+    value, bound = got["value"], got["bound"]
+    try:
+        declared = Fraction(p["value"])
+        target = None if p.get("target") is None else Fraction(p["target"])
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        declared = target = None
+    checks = [
+        (t("verify.assign.legal"), not got["legal"],
+         "; ".join(got["legal"][:3]) or t("verify.assign.placed",
+                                          n=len(p["assignment"]))),
+        (t("verify.wassign.dual"), bound is not None and not got["dual"],
+         "; ".join(got["dual"][:3]) or "-"),
+        (t("verify.wassign.meet"),
+         value is not None and value == bound == declared,
+         "{} = {}".format(value, bound)),
+    ]
+    if target is None:
+        checks.append((t("verify.assign.target"),
+                       p.get("target") is None and p.get("reached") is None, "-"))
+    else:
+        met = value is not None and (value >= target if p["sense"] == "max"
+                                     else value <= target)
+        checks.append((t("verify.assign.target"), p.get("reached") is met,
+                       "{} / {}".format(value, target)))
+    return VerifyReport(all(c[1] for c in checks), "weighted_assignment", True,
+                        checks=checks, method_key="verify.wassign.method",
+                        detail=t("verify.wassign.detail", value=value))
+
+
 def _verify_repair_refusal(cert, limits) -> VerifyReport:
     """Re-run the repair check; the refusal must be the one claimed -- same
     step, same problems -- not merely SOME refusal."""
@@ -7604,7 +7770,8 @@ def _verify_repair_refusal(cert, limits) -> VerifyReport:
 
     repair = back(p["repair"]) if isinstance(p["repair"], dict) \
         else [back(s) for s in p["repair"]]
-    rep = check_repairs(repair, universe, cliques=bool(p.get("cliques")))
+    rep = check_repairs(repair, universe, cliques=bool(p.get("cliques")),
+                        each_max=p.get("max_size_each_step"))
     got = _json.loads(_json.dumps([[k, v] for k, v in rep["problems"]], default=list))
     refused = not rep["ok"]
     same_step = rep.get("step") == p.get("step")
@@ -8493,6 +8660,7 @@ def _value(z3, sort, val):
 VERIFIERS = {
     "construction": _verify_construction,
     "assignment": _verify_assignment,
+    "state_closure": _verify_state_closure,
     "model": _verify_model,
     "unsat_core": _verify_unsat_core,
     "lp_dual": _verify_lp_dual,
@@ -8547,6 +8715,8 @@ VERIFIERS = {
     "parametric_bound": _verify_parametric_bound,
     "exact_cover": _verify_exact_cover,
     "repair_refusal": _verify_repair_refusal,
+    "cover_refusal": _verify_cover_refusal,
+    "weighted_assignment": _verify_weighted_assignment,
     "recurrence_table": _verify_recurrence_table,
     "propositional_refutation": _verify_propositional_refutation,
     "sat_optimum": _verify_sat_optimum,

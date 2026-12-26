@@ -67,6 +67,10 @@ The ladder, with Ramsey numbers as the example:
   edge-disjointness of the pieces is the `hosting` contract's, with `graph`.
 - `assign` with `resources` certifies a physical assignment and the
   relaxation's bound; when they differ, the gap is **not** certified either way.
+- `closure` decides a finite game on the **model declared**. That your objects
+  answer every move as the model says, and that its symmetries are theirs, is
+  yours; when a target resists, the rule fails on the model and nothing is
+  said about whether an object has that state.
 - An LP with a zero objective certifies **feasibility**, not the optimum of any
   cost; the result says `scope: feasible`.
 
@@ -189,3 +193,11 @@ earlier of its own `timeout_ms` and the run's deadline, refuses to start once
 it has passed, and stops inside its long loops; `semigroup` keeps what it
 decided and marks the rest `undecided`. A test runs every engine past its
 deadline.
+
+**And so does z3 on products of integers (0.41).** z3 looks at its clock
+between steps, and on that fragment one step can take seconds: two seconds
+asked became fifty. There -- and only there, for `prove`, `check` and the
+re-solving of their certificates -- the call runs in three child processes
+with different settings; the first answer is taken and all are stopped when
+the time is up. Starting them costs about a third of a second. `synth` does
+not do this yet.

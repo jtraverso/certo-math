@@ -478,6 +478,10 @@ def _emit(res, save_cert: bool = True, spec_file=None) -> dict:
     out: dict[str, Any] = {
         # what the result IS, typed -- not `unsat` read as success everywhere
         "outcome": res.outcome,
+        # `refutation` or `validation_refusal`: both read `refuted`, and only
+        # the first can be replayed
+        "category": res.category,
+        "replayable": res.replayable,
         # The server's OWN version. After a `pip install` a running server
         # keeps the old code until the client reconnects, and results from
         # two versions mixed silently; now every answer says which one.
@@ -2399,7 +2403,9 @@ async def batch(command: str, directory: str, pattern: str = "*.py",
 
 @mcp.tool(description=(
     "ASSIGN: items to receivers under capacities (pages to the hosts each "
-    "may use, jobs to machines...). Returns the LARGEST integral assignment "
+    "may use, jobs to machines...). With `weights` (and `sense`, `complete`), "
+    "the BEST one, proved by a potential per item and receiver. Without, the "
+    "LARGEST integral assignment "
     "and a Hall set U of receivers with cap(U) + |items not confined to U| "
     "equal to its size -- so it is maximum, checked by counting, no LP. With "
     "a target out of reach, REFUTED and U is the bottleneck, named: too few "
@@ -2416,8 +2422,37 @@ async def assign(spec_path: str | None = None, spec_source: str | None = None,
     out = _emit(res, spec_file=f)
     if res.certificate is not None:
         out["assignment"] = dict(list(res.certificate.payload["assignment"].items())[:_CAP])
-        out["hall"] = res.certificate.payload["hall"]
+        # with `weights` the proof is a pair of potentials, not a Hall set
+        for key in ("hall", "value", "potentials"):
+            if key in res.certificate.payload:
+                out[key] = res.certificate.payload[key]
     return out
+
+
+@mcp.tool(description=(
+    "CLOSURE: a finite game on states. A state is excluded when some move is "
+    "such that, whatever the response, some choice leads to a state excluded "
+    "earlier; is every target excluded? Kempe switches on a boundary, "
+    "D-reducibility, reductions of the ends of a graph. PROVED with the "
+    "exclusions, each played again by `verify` from the model's data; REFUTED "
+    "with a set of states no move excludes, which says how the argument "
+    "fails. `rounds_path`: exclusions found elsewhere, replayed instead of "
+    "searched. Says nothing about whether your graphs answer as the model."))
+@_guard
+async def closure(spec_path: str | None = None, spec_source: str | None = None,
+                  rounds_path: str | None = None, no_prune: bool = False,
+                  max_states: int | None = None,
+                  timeout_ms: int = 60_000) -> dict:
+    from .cli import _rounds_from
+    from .engines import closure as engine
+    from .spec import ClosureSpec, load_spec
+
+    f = _spec_file(spec_path, spec_source)
+    rounds = _rounds_from(str(_resolve(rounds_path))) if rounds_path else None
+    spec = load_spec(str(f), ClosureSpec)
+    res = await _off(engine.closure, spec, _limits(timeout_ms), str(f), rounds,
+                     not no_prune, max_states)
+    return _emit(res, spec_file=f)
 
 
 @mcp.tool(description=(

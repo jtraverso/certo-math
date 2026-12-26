@@ -70,6 +70,13 @@
    "question": "Is my regime non-empty — do these hypotheses have a model at all?",
    "spec": "`Spec`"
   },
+  "closure": {
+   "answers": "the exclusions, in rounds; or a set of states no move excludes, with the target in it",
+   "certificate": "`state_closure`, **solver-free**: the targets and the initial exclusions rebuilt from the model, every response enumerated again, and each exclusion made to lean only on EARLIER rounds",
+   "not_established": "that the model is your object. That a graph answers a move with one of the listed responses, and that a renaming or a reordering changes nothing about it, is the mathematics that stays with you.",
+   "question": "A state is excluded when some move is such that, whatever the response, some choice leads to a state excluded before. Does every target end up excluded?",
+   "spec": "`ClosureSpec`"
+  },
   "columns": {
    "answers": "the exact optimum, the cliques in the support with their values, and the exact dual of every edge row",
    "certificate": "`clique_lp`, **solver-free**: rational arithmetic, and the pricing search run again",
@@ -506,6 +513,13 @@
    "question": "¿Mi régimen es no vacío — tienen estas hipótesis algún modelo?",
    "spec": "`Spec`"
   },
+  "closure": {
+   "answers": "las exclusiones, por rondas; o un conjunto de estados que ninguna jugada excluye, con el objetivo dentro",
+   "certificate": "`state_closure`, **sin solver**: los objetivos y las exclusiones iniciales se reconstruyen desde el modelo, cada respuesta se vuelve a enumerar, y cada exclusión se apoya solo en rondas ANTERIORES",
+   "not_established": "que el modelo sea tu objeto. Que un grafo responda a una jugada con una de las respuestas listadas, y que renombrar o reordenar no cambie nada en él, es la matemática que queda de tu lado.",
+   "question": "Un estado queda excluido cuando hay una jugada tal que, sea cual sea la respuesta, alguna elección lleva a un estado excluido antes. ¿Termina excluido todo objetivo?",
+   "spec": "`ClosureSpec`"
+  },
   "columns": {
    "answers": "el óptimo exacto, las cliques del soporte con sus valores, y el dual exacto de cada fila de arista",
    "certificate": "`clique_lp`, **sin solver**: aritmética racional, y la búsqueda de precios corrida de nuevo",
@@ -881,11 +895,12 @@
   "cases": "pigeonhole.py",
   "check": "regime_nonempty.py",
   "check --hypotheses-only": "regime_nonempty.py",
+  "closure": "closure_birkhoff.py",
   "columns": "clique_columns.py",
   "compose": "walkthrough_proof.py",
   "cone": "toric_cone.py",
   "core": "core_matrix.py",
-  "cover": "clique_partition.py",
+  "cover": "cover_refused.py",
   "cover --maximum": "triangle_cover_sat.py",
   "cover --minimum": "clique_partition_minimum.py",
   "cover --sat": "triangle_cover_sat.py",

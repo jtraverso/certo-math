@@ -943,7 +943,9 @@ def _check_cover(spec, limits):
         # the change is admissible, which is cheap.
         from .cover import check_repairs, repair_text
 
-        rep = check_repairs(repair, universe, cliques=getattr(spec, "cliques", False))
+        rep = check_repairs(repair, universe, cliques=getattr(spec, "cliques", False),
+                            each_max=spec.max_size
+                            if getattr(spec, "max_size_each_step", False) else None)
         if not rep["ok"]:
             yield _f(ERROR, "cover.repair", why=repair_text(rep["problems"]))
         return

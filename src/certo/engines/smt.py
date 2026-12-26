@@ -96,6 +96,32 @@ def _vacuous(s, ind, names, limits):
     return _mus(s, ind, [n for n in hyps if n in raw] or hyps, limits)
 
 
+def _isolated(formulas, limits):
+    """The question decided in processes that can be stopped, where z3 does
+    not read its own clock; None where it does (`certo.isolated`)."""
+    from .. import isolated
+
+    if not isolated.risky(formulas.values()):
+        return None
+    n = len(formulas) - ("__goal__" in formulas)
+    return isolated.decide(list(formulas.values()), limits, core=True,
+                           hypotheses=n)
+
+
+def _ask(s, ind, formulas, far, limits):
+    """`(answer, solver)`, here; with the numbers found there, if they were."""
+    if far is None:
+        return s.check(*[ind[n] for n in formulas]), s
+    from .. import isolated
+
+    return isolated.with_model(list(formulas.values()), far, limits)
+
+
+def _asked(far, s):
+    """Whoever says why there was no answer."""
+    return far if far is not None and far.status == "unknown" else s
+
+
 # ---------------------------------------------------------------------------
 
 
@@ -197,15 +223,25 @@ def prove(spec, limits: Limits | None = None, drat: bool = False) -> Result:
     s, ind, formulas = _tracked(spec, negate_goal=True)
     lim.apply_to(s)
     all_names = list(formulas)
-    r = s.check(*[ind[n] for n in all_names])
-    st = _outcome(r, s)
+    far = _isolated(formulas, lim)
+    if far is None or far.status == "sat":
+        # (`sat` out there means it ends here too: the model is read here)
+        r, s = _ask(s, ind, formulas, far, lim)
+        st = _outcome(r, s)
+    else:
+        st = (Status.UNSAT if far.status == "unsat"
+              else classify_unknown(far.reason))
     ms = (time.perf_counter() - t0) * 1000
 
     if st is Status.UNSAT:
-        raw = _core_names(s.unsat_core(), ind)
-        core = _mus(s, ind, [n for n in all_names if n in raw] or all_names, lim)
+        if far is not None and far.status == "unsat":
+            core = [all_names[i] for i in far.core]
+            clash = [all_names[i] for i in far.clash] if far.clash else None
+        else:
+            raw = _core_names(s.unsat_core(), ind)
+            core = _mus(s, ind, [n for n in all_names if n in raw] or all_names, lim)
+            clash = _vacuous(s, ind, all_names, lim)
         dropped = [n for n in all_names if n not in core]
-        clash = _vacuous(s, ind, all_names, lim)
         vacuous = clash is not None
         cert = _with_farkas(
             unsat_core_certificate(
@@ -266,7 +302,7 @@ def prove(spec, limits: Limits | None = None, drat: bool = False) -> Result:
             detail=t("engine.prove.refuted"), meta=meta,
         )
 
-    return _undecided("prove", st, ms, s, formulas, {})
+    return _undecided("prove", st, ms, _asked(far, s), formulas, {})
 
 
 def _undecided(command, st, ms, s, formulas, meta):
@@ -415,8 +451,13 @@ def check(spec, limits: Limits | None = None,
     lim.apply_to(s)
     all_names = list(formulas)
     constant = _constant_goal(spec.goal)
-    r = s.check(*[ind[n] for n in all_names])
-    st = _outcome(r, s)
+    far = _isolated(formulas, lim)
+    if far is None or far.status == "sat":
+        r, s = _ask(s, ind, formulas, far, lim)
+        st = _outcome(r, s)
+    else:
+        st = (Status.UNSAT if far.status == "unsat"
+              else classify_unknown(far.reason))
     ms = (time.perf_counter() - t0) * 1000
 
     if st is Status.SAT:
@@ -427,8 +468,11 @@ def check(spec, limits: Limits | None = None,
         return Result("check", st, Verdict.SATISFIABLE, ENGINE, ms, cert,
                       detail=t("engine.check.sat"), meta=meta)
     if st is Status.UNSAT:
-        raw = _core_names(s.unsat_core(), ind)
-        core = _mus(s, ind, [n for n in all_names if n in raw] or all_names, lim)
+        if far is not None and far.status == "unsat":
+            core = [all_names[i] for i in far.core]
+        else:
+            raw = _core_names(s.unsat_core(), ind)
+            core = _mus(s, ind, [n for n in all_names if n in raw] or all_names, lim)
         cert = _with_farkas(
             unsat_core_certificate(
                 z3util.smt2(*[formulas[n] for n in core]), core,
@@ -438,7 +482,8 @@ def check(spec, limits: Limits | None = None,
                       detail=t("engine.check.unsat_constant")
                       if constant == "false" else t("engine.check.unsat"),
                       meta=_constant_meta(constant))
-    return _undecided("check", st, ms, s, formulas, _constant_meta(constant))
+    return _undecided("check", st, ms, _asked(far, s), formulas,
+                      _constant_meta(constant))
 
 
 def _constant_meta(constant):

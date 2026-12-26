@@ -97,8 +97,25 @@ class Result:
 
         return outcome(self)
 
+    @property
+    def category(self) -> str:
+        """`refutation` when a certificate shows the claim false,
+        `validation_refusal` when the input was checked and refused with
+        nothing to hand on, `answer` or `inconclusive` otherwise. The first
+        two read alike -- `refuted` -- and only one can be replayed."""
+        if self.verdict is Verdict.REFUTED:
+            return "refutation" if self.certificate is not None else "validation_refusal"
+        return "inconclusive" if self.verdict is Verdict.INCONCLUSIVE else "answer"
+
+    @property
+    def replayable(self) -> bool:
+        """Is there a certificate `verify` can check without this run?"""
+        return self.certificate is not None
+
     def to_dict(self) -> dict:
         return {
+            "category": self.category,
+            "replayable": self.replayable,
             "command": self.command,
             "status": self.status.value,
             "verdict": self.verdict.value,

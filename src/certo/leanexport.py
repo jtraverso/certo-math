@@ -111,6 +111,8 @@ end Certo
 # Importing all of Mathlib costs minutes per file and pulls in everything that
 # could ever be broken in a local build. Each exporter asks for what it needs.
 IMPORTS = {
+    # definitions, data and `decide +kernel`: Lean's own prelude is enough
+    "state_closure": [],
     # Linarith alone does not bring the ordered-field instances for R or Q,
     # so the hypotheses would not even elaborate. Found by --check, which is
     # the whole reason it exists.
@@ -1043,8 +1045,17 @@ def ideal_to_lean(data: dict, source="") -> str:
     return _trim_header("\n".join(lines))
 
 
+def _closure_to_lean(data, source=""):
+    from .leanclosure import closure_to_lean
+
+    return closure_to_lean(data, source)
+
+
 EXPORTERS = {
     "farkas": farkas_to_lean,
+    # A checker with its soundness theorem and the certificate's data, closed
+    # by evaluation: no Mathlib and nothing imported.
+    "state_closure": _closure_to_lean,
     # Registered only after it elaborated against a real Mathlib, which took
     # three rounds and found four things no reading would have: two module
     # paths that had moved, six `:=` lost to a format string, a missing
@@ -1120,7 +1131,9 @@ def check_emission(text: str, kind: str = "") -> list:
     for n, i in enumerate(starts):
         end = starts[n + 1] if n + 1 < len(starts) else len(stripped)
         block = "\n".join(stripped[i:end])
-        if ":=" not in block and " where" not in block:
+        # (a definition by cases has its bodies after `|`, and no `:=`)
+        if ":=" not in block and " where" not in block \
+                and not re.search(r"^\s*\| .*=>", block, re.M):
             out.append((i + 1, "unclosed_declaration",
                         lines[i].strip()[:60]))
 
@@ -1141,7 +1154,8 @@ def check_emission(text: str, kind: str = "") -> list:
         k = j + 1
         while k < len(stripped) and not stripped[k].strip():
             k += 1
-        if k >= len(stripped) or not _DECL.match(stripped[k]):
+        if k >= len(stripped) or not (_DECL.match(stripped[k]) or re.match(
+                r"^\s*(structure|inductive)\b", stripped[k])):
             out.append((i + 1, "orphan_docstring", ln.strip()[:60]))
 
     if text.count("/-") != text.count("-/"):

@@ -456,6 +456,23 @@ STRUCTURAL_BENIGN = {
     # shortened is another problem whose maximum the verifier recounts --
     # still a true statement, about the data it carries (provenance ties it
     # to the spec it came from).
+    # As for `assignment`: an `allowed` list or the items in another order, or
+    # with a repeat, are the same problem.
+    'weighted_assignment': {
+        'allowed.{}:{}'.format(i, f) for i in ("cut", "drill", "pack", "paint")
+        for f in ("dup", "reversed")
+    } | {'items:reversed'},
+    # Orders that are not part of the claim: the edges at a vertex, the
+    # vertices, the exclusions of ONE round (none leans on another), the pairs
+    # of a response and the two ends of a pair.
+    'state_closure': {
+        'model.initial.extends.vertices.*:reversed',
+        'model.initial.extends.vertices:reversed', 'rounds.*:reversed',
+        'live.*.*.*:reversed', 'live.*.*:reversed',
+    },
+    # A universe and its parts are sets; and an element renamed everywhere is
+    # the same refusal about another name.
+    'cover_refusal': {'=5:coherent', 'parts.*:reversed', 'universe:reversed'},
     'assignment': {
         'allowed.p1:dup', 'allowed.p2:dup', 'allowed.p2:reversed',
         'allowed.p2:short', 'allowed.p3:dup', 'allowed.p4:dup',
@@ -1605,6 +1622,10 @@ PREREQUISITES = {
 #: a kind added later without one fails `test_every_kind_is_in_the_battery`.
 EXAMPLE_FIXTURES = [
     ("assignment_hall.py", "assign", ()),
+    ("assignment_weighted.py", "assign", ()),
+    ("closure_birkhoff.py", "closure", ()),
+    ("closure_kempe_gap.py", "closure", ()),
+    ("cover_refused.py", "cover", ()),
     ("parametric_family.py", "parametric", ()),
     ("bisect_constant.py", "bisect", ()),
     ("synth_constant.py", "synth", ()),

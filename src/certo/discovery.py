@@ -38,6 +38,16 @@ from .i18n import t
 #: Words a user writes and the words certo's own text uses for them. Spanish
 #: first, since half the users write it; then English paraphrases.
 SYNONYMS = {
+    # 0.41: a finite game on states, by the names it goes by
+    "reducibilidad": "reducibility", "reducible": "reducibility",
+    "irreducible": "reducibility", "intercambio": "switch",
+    "intercambios": "switch", "exclusion": "exclusion",
+    "exclusiones": "exclusion", "coloracion": "colouring",
+    "coloring": "colouring", "precoloring": "colouring",
+    "precoloracion": "colouring", "precolouring": "colouring",
+    "estado": "state", "estados": "state", "juego": "game",
+    "asignacion": "assign", "asignaciones": "assign", "assignment": "assign",
+    "peso": "weight", "pesos": "weight", "weighted": "weight",
     "polinomio": "polynomial", "caja": "box", "intervalo": "interval",
     "negativo": "negative", "positivo": "positive", "noneg": "nonneg",
     "infactible": "infeasible", "factible": "feasible", "optimo": "optimum",

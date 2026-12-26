@@ -6,7 +6,7 @@ the claims that are false, measure what survives, reduce it to what it really
 is, and assemble the rest — and every step comes back with a **certificate
 anyone can re-check without trusting certo.**
 
-CLI and MCP. Sixty-two commands. Runs in milliseconds where a formalisation
+CLI and MCP. Sixty-three commands. Runs in milliseconds where a formalisation
 costs hours.
 
 *Español: [README.es.md](README.es.md) · run any command with `--lang es`.*
@@ -14,9 +14,9 @@ costs hours.
 | | |
 |---|---|
 | **[Project page →](https://jtraverso.github.io/certo-math/)** | the didactic introduction: what certo is for, in one page, in both languages |
-| **[Commands](docs/COMMANDS.md)** | all sixty-two, one entry each: the question, the spec, the certificate, and what it does not establish |
+| **[Commands](docs/COMMANDS.md)** | all sixty-three, one entry each: the question, the spec, the certificate, and what it does not establish |
 | **[Specs](docs/SPECS.md)** | the DSL: every spec type with a minimal working example, shared options, exit codes |
-| **[Certificates](docs/CERTIFICATES.md)** | why they are the centre, the sixty-seven kinds, which re-check without a solver |
+| **[Certificates](docs/CERTIFICATES.md)** | why they are the centre, the seventy kinds, which re-check without a solver |
 | **[Worked cases](docs/CASES.md)** | real problems end to end: symmetry, sweeps, parametric bounds, packings, toric data |
 | **[What a result means](docs/VERDICTS.md)** | status against verdict, the four optimisation claims that look alike, `false` against `null`, exit codes |
 | **[Limits](docs/LIMITS.md)** | what it does not do, and the FAQ |
@@ -149,7 +149,7 @@ your terminal, in your language.
    dominates, and a fallback written to avoid it is a fallback in floating
    point.
 
-## The sixty-two commands
+## The sixty-three commands
 
 Grouped as [`certo commands`](docs/COMMANDS.md) groups them. Full entries,
 with what each one does **not** establish, in
@@ -182,6 +182,7 @@ with what each one does **not** establish, in
 | `atlas` | A parameter domain covered by boxes, each certified by `parametric`, and ONE statement for the whole | every piece re-verified, the covering recomputed cell by cell | **names the uncovered sliver**, solver-free |
 | `nonneg` | A polynomial >= 0 on a box, or on the part a region `g >= 0` cuts -- an algebraic endpoint written exactly; `(lo, None)` is a ray | Bernstein coefficients on a subdivision, region multipliers | **the point where it fails**, solver-free |
 | `assign` | Items to receivers under capacities: the largest assignment, and a Hall set showing no larger one | augmenting paths; the Hall bound recounted | **the assignment and the bottleneck U**, solver-free |
+| `closure` | A finite game on states -- Kempe switches, reducibility: is every target excluded, whatever the response? | search over states; every response enumerated again by `verify` | **the exclusions by rounds**, or the set of states that resists, solver-free |
 | `pin` | `cp(G) = X` from both sides: a cover by cliques above, a clique LP rounded up below | both halves re-verified and tied to ONE edge list | the range when they do not meet, solver-free |
 | `semigroup` | Affine semigroups as a checker: pointedness, minimality, and membership of the cone, the group and the semigroup | exact integer and rational arithmetic | **refutes normality with a witness, never asserts it**, solver-free |
 | `profile` | How an optimum responds to ONE capacity across an interval: a piecewise-affine function, not a value | exact rational arithmetic | **decides `f` on its domain** — bound, attainment and coverage — solver-free |

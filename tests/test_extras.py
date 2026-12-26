@@ -6759,7 +6759,8 @@ def test_an_edge_covered_twice_is_refuted_not_accepted():
     r = _cover(_complete_pairs(7), FANO + [(0, 1, 3)], cliques=True)
     assert r.verdict is Verdict.REFUTED
     assert r.meta["doubled"] == 3            # the three edges of that triangle
-    assert r.certificate is None
+    # refused with a certificate of the refusal (0.41), never of a cover
+    assert r.certificate.kind == "cover_refusal"
     assert "exact=False" in r.detail          # and what would make it valid
 
 
@@ -8121,8 +8122,12 @@ def test_lean_is_emitted_for_two_things_and_refused_for_the_rest():
     # others (stage 3 leaving it out) both compiled, with no `sorry`.
     # `ideal` joined in 0.25 after 67 emissions compiled with no error and no
     # warning, and the five it refused were the ones it should.
+    # `state_closure` joined in 0.41: a checker with its soundness theorem,
+    # closed by evaluation and importing nothing; compiled on models of all
+    # three kinds of response.
     assert sorted(leanexport.EXPORTERS) == ["affine_semigroup", "farkas",
-                                            "ideal", "integer_matrix", "lp_dual"]
+                                            "ideal", "integer_matrix", "lp_dual",
+                                            "state_closure"]
 
     root = pathlib.Path(__file__).resolve().parent.parent
     cert = farkas.farkas(
@@ -20448,6 +20453,443 @@ def test_0_40_a_synthesis_scope_takes_a_note():
         raise AssertionError("accepted")
     except ValueError as e:
         assert "note" in str(e)
+
+
+# ---------------------------------------------------------------------------
+# 0.41: `closure`, refusals with a certificate, a cap at every step, weights,
+# and a solver that stops when it is told
+# ---------------------------------------------------------------------------
+
+
+def _kempe_ring(degree, **kw):
+    """A vertex inside a ring of `degree` ends, three colours, planar."""
+    from certo import ClosureSpec
+
+    return ClosureSpec(positions=degree, colours=3, responses="noncrossing",
+                       targets="all", initial={"extends": {"vertices": [
+                           [i, "s%d" % i, "s%d" % ((i + 1) % degree)]
+                           for i in range(degree)]}, "among": "states"}, **kw)
+
+
+def _birkhoff():
+    import closure_birkhoff
+
+    return closure_birkhoff.spec()
+
+
+def _closed(spec, **kw):
+    from certo.engines.closure import closure
+
+    r = closure(spec, LIM, **kw)
+    assert r.certificate is not None, r.detail
+    return r
+
+
+def _forge(cert, change):
+    """The certificate with its payload changed, and what `verify` says."""
+    import copy
+
+    from certo.certificate import Certificate, verify
+
+    d = copy.deepcopy(cert.to_dict())
+    change(d["payload"])
+    return verify(Certificate.from_dict(d))
+
+
+def test_0_41_closure_settles_the_two_classical_configurations():
+    from certo import Verdict, verify
+
+    r = _closed(_birkhoff())
+    assert r.verdict is Verdict.PROVED and r.meta["counts"]["targets"] == 31
+    assert r.meta["counts"]["initial"] == 16
+    assert r.outcome["state"] == "FINITE_DOMAIN_COVERED"
+    assert verify(r.certificate).degree == "complete"
+    assert _closed(_kempe_ring(4)).verdict is Verdict.PROVED
+    gap = _closed(_kempe_ring(5))
+    assert gap.verdict is Verdict.REFUTED and gap.meta["live"] == 5
+    assert verify(gap.certificate).ok
+
+
+def test_0_41_closure_agrees_with_the_definition_computed_by_brute_force():
+    """The least fixed point over the WHOLE space, by a second reading of the
+    rule that shares no code with the engine."""
+    from itertools import combinations, permutations, product
+
+    from certo import ClosureSpec
+
+    def matchings(xs):
+        if not xs:
+            yield []
+            return
+        for k in range(1, len(xs)):
+            for rest in matchings(xs[1:k] + xs[k + 1:]):
+                yield [(xs[0], xs[k])] + rest
+
+    def crossing(m):
+        return any(a < c < b < d for a, b in m for c, d in m)
+
+    def solve(n, k, kind, signs, blocks, init):
+        def ok_pair(w, i, j):
+            return kind != "signed" or (signs[i] != signs[j]) == (w[i] == w[j])
+
+        def norm(w):
+            best = None
+            for p in permutations(range(k)):
+                v = [p[c] for c in w]
+                for b in blocks:
+                    for i, c in zip(sorted(b), sorted(v[i] for i in b)):
+                        v[i] = c
+                best = tuple(v) if best is None else min(best, tuple(v))
+            return best
+
+        def answers(w, a, b):
+            return [m for m in matchings([i for i in range(n) if w[i] in (a, b)])
+                    if all(ok_pair(w, i, j) for i, j in m)
+                    and not (kind == "noncrossing" and crossing(m))]
+
+        space = {norm(w) for w in product(range(k), repeat=n)}
+        space = {w for w in space
+                 if all(answers(w, a, b) for a, b in combinations(range(k), 2))}
+        out = {w for w in space if init(w)}
+        while True:
+            new = set()
+            for w in space - out:
+                for a, b in combinations(range(k), 2):
+                    def hit(m):
+                        for size in range(1, len(m) + 1):
+                            for S in combinations(m, size):
+                                v = list(w)
+                                for i in (i for p in S for i in p):
+                                    v[i] = a + b - v[i]
+                                if norm(v) in out:
+                                    return True
+                        return False
+                    if all(hit(m) for m in answers(w, a, b)):
+                        new.add(w)
+                        break
+            if not new:
+                return space, out
+            out |= new
+
+    cases = [
+        (4, 3, "signed", [1, 1, -1, -1], [], [0, 1]),
+        (5, 3, "signed", [1, 1, 1, -1, -1], [], [0, 1, 2]),
+        (6, 3, "signed", [1, 1, 1, -1, -1, -1], [[4, 5]], [0, 1, 2]),
+        (6, 3, "signed", [1, 1, 1, -1, -1, -1], [], [0, 3]),
+        (5, 3, "any", None, [], [0, 1, 2]),
+        (6, 3, "any", None, [[0, 1, 2]], [3, 4, 5]),
+        (6, 3, "noncrossing", None, [], [0, 2, 4]),
+        (4, 4, "any", None, [], [0, 1, 2, 3]),
+    ]
+    seen = set()
+    for n, k, kind, signs, blocks, at in cases:
+        space, out = solve(n, k, kind, signs, blocks,
+                           lambda w, at=at: len({w[i] for i in at}) == len(at))
+        if not space:
+            continue
+        r = _closed(ClosureSpec(positions=n, colours=k, signs=signs, blocks=blocks,
+                                responses=kind, targets="all",
+                                initial={"distinct": at, "among": "states"}))
+        text = lambda ws: sorted("".join(map(str, w)) for w in ws)  # noqa: E731
+        assert r.meta["counts"]["targets"] == len(space), (n, kind)
+        assert r.certificate.payload["residual"] == text(space - out), (n, kind, at)
+        seen.add(r.meta["closed"])
+    assert seen == {True, False}          # both answers were exercised
+
+
+def test_0_41_closure_refuses_every_forged_reduction():
+    """The forgeries a reduction is open to, each on its own."""
+    cert = _closed(_birkhoff()).certificate
+    assert _forge(cert, lambda p: None).ok
+
+    def first(p, r=0):
+        s, m = p["rounds"][r][0].split(":")
+        return s, m
+
+    # a target nobody excludes, declared covered all the same
+    def omit(p):
+        p["rounds"][-1].pop()
+        if not p["rounds"][-1]:
+            p["rounds"].pop()
+    rep = _forge(cert, omit)
+    assert not rep.ok
+
+    # a move that some response defeats
+    from certo import closure as C
+
+    model = C.model_of(cert.payload["model"])
+    s = first(cert.payload)[0]
+    bad = next(m for m in model.moves(s) if C.replay(model, [[(s, m)]])["problem"])
+
+    def move(p):
+        p["rounds"][0][0] = s + ":" + bad
+    rep = _forge(cert, move)
+    assert not rep.ok and "response" in rep.checks[1][2]
+
+    # a state not in normal form
+    def denormal(p):
+        p["rounds"][0][0] = "".join("210"[int(c)] for c in s) + ":" + first(p)[1]
+    assert "normal form" in _forge(cert, denormal).checks[1][2]
+
+    # a later round leaned on: circular, and said so
+    def merge(p):
+        p["rounds"] = [[e for rd in p["rounds"] for e in rd]]
+    assert "OWN round" in _forge(cert, merge).checks[1][2]
+
+    def swap(p):
+        p["rounds"][0], p["rounds"][-1] = p["rounds"][-1], p["rounds"][0]
+    assert not _forge(cert, swap).ok
+
+    # the initial set changed: more of it, or another
+    def initial(p):
+        p["model"]["initial"] = {"words": [p["rounds"][0][0].split(":")[0]],
+                                 "among": "states"}
+    assert not _forge(cert, initial).ok
+
+    # the quantifiers
+    def rule(p):
+        p["model"]["rule"] = "exists move, exists response, exists nonempty choice"
+    rep = _forge(cert, rule)
+    assert not rep.ok and "rule" in rep.checks[0][2]
+
+    # "closed" over states that are left, and the other way round
+    gap = _closed(_kempe_ring(5)).certificate
+
+    def declare(p):
+        p.update(closed=True, residual=[], live={})
+    assert not _forge(gap, declare).ok
+
+    def undeclare(p):
+        p["closed"] = False
+    assert not _forge(cert, undeclare).ok
+
+    # a surviving set that a move leaves
+    def smaller(p):
+        p["live"].pop(sorted(p["live"])[0])
+    assert not _forge(gap, smaller).ok
+
+    # a crossing pairing, which a planar outside cannot answer with
+    def crossing(p):
+        for by in p["live"].values():
+            for m, r in by.items():
+                if len(r) == 2:
+                    (a, b), (c, d) = sorted(map(sorted, r))
+                    by[m] = [[a, c], [b, d]] if b < c else [[a, c], [b, d]]
+                    return
+    assert not _forge(gap, crossing).ok
+
+
+def test_0_41_an_omitted_response_or_target_is_caught_by_the_spec():
+    """A table that lists one response less is another game, and valid as one:
+    what it is NOT is this spec's, and asking the functions again says so."""
+    from certo import ClosureSpec
+    from certo.obligation import same_obligation
+
+    # a counter on a ring: from s, a move steps by 1 or 2 as the other side says
+    spec = ClosureSpec(
+        targets=[1, 2, 3, 4], initial=[0],
+        moves=lambda s: ["down"], respond=lambda s, m: ["one", "two"],
+        outcomes=lambda s, m, r: [max(0, s - 1)] if r == "one" else [max(0, s - 2)])
+    r = _closed(spec)
+    rep = _forge(r.certificate, lambda p: None)
+    assert rep.ok and rep.degree == "relative" and rep.assumed
+    assert same_obligation(r.certificate, spec)["same"] is True
+
+    def omit(p):
+        p["model"]["states"]["4"]["down"].pop()
+        p["counts"]["responses"] -= 1
+        p["counts"]["choices"] -= 1
+    from certo.certificate import Certificate
+
+    d = r.certificate.to_dict()
+    omit(d["payload"])
+    assert same_obligation(Certificate.from_dict(d), spec)["same"] is False
+
+    b = _closed(_birkhoff()).certificate.to_dict()
+    b["payload"]["model"]["targets"] = {"words": ["000000"]}
+    assert same_obligation(Certificate.from_dict(b), _birkhoff())["same"] is False
+    assert same_obligation(_closed(_birkhoff()).certificate, _birkhoff())["same"] is True
+
+
+def test_0_41_nothing_is_excluded_for_lack_of_a_response():
+    from certo import ClosureSpec, Verdict
+    from certo.engines.closure import closure
+
+    # four ends of one side in two colours: no pair is possible
+    r = closure(ClosureSpec(positions=4, colours=3, signs=[1, 1, 1, 1],
+                            responses="signed", targets=["0011"],
+                            initial={"words": []}), LIM)
+    assert r.verdict is Verdict.INCONCLUSIVE and "admissible" in r.detail
+    # and in a table: a move with no response excludes nothing
+    r = closure(ClosureSpec(targets=["a"], initial=[], moves=lambda s: ["m"],
+                            respond=lambda s, m: [], outcomes=lambda s, m, r: []), LIM)
+    assert r.verdict is not Verdict.PROVED
+
+    def vacuous(p):
+        p["model"] = {"kind": "table", "rule": p["model"]["rule"], "targets": ["a"],
+                      "initial": [], "states": {"a": {"m": []}}}
+        p.update(rounds=[["a:m"]], closed=True, residual=[], live={},
+                 counts={"targets": 1, "initial": 0, "exclusions": 1,
+                         "responses": 0, "choices": 0})
+    assert not _forge(_closed(_birkhoff()).certificate, vacuous).ok
+
+
+def test_0_41_a_symmetry_that_is_not_one_is_refused():
+    from certo import ClosureSpec, Verdict
+    from certo.engines.closure import closure
+
+    base = dict(positions=4, colours=3, targets="all")
+    for kw in (dict(signs=[1, -1, 1, -1], responses="signed", blocks=[[0, 1]],
+                    initial={"distinct": [0, 1]}),          # mixes the sides
+               dict(responses="noncrossing", blocks=[[0, 1]],
+                    initial={"distinct": [0, 1]}),          # the order is the plane's
+               dict(responses="any", blocks=[[0, 1]],
+                    initial={"distinct": [1, 2]}),          # looks inside a block
+               dict(responses="any", signs=[1, 1, 1, 1],
+                    initial={"distinct": [0, 1]})):         # signs nothing reads
+        r = closure(ClosureSpec(**base, **kw), LIM)
+        assert r.verdict is Verdict.INCONCLUSIVE and r.certificate is None, kw
+        assert r.meta["stopped_by"] == "model"
+
+
+def test_0_41_rounds_found_elsewhere_are_replayed_and_not_trusted():
+    from certo import Verdict
+
+    from certo.engines.closure import closure
+
+    found = _closed(_birkhoff(), prune=False)
+    rounds = found.certificate.payload["rounds"]
+    again = closure(_birkhoff(), LIM, rounds=rounds)
+    assert again.verdict is Verdict.PROVED and again.meta["imported"]
+    short = closure(_birkhoff(), LIM, rounds=rounds[:1])
+    assert short.verdict is Verdict.INCONCLUSIVE and short.meta["residual"]
+    wrong = closure(_birkhoff(), LIM, rounds=rounds[1:])
+    assert wrong.verdict is Verdict.INCONCLUSIVE and wrong.certificate is None
+    assert wrong.meta["stopped_by"] == "rounds"
+
+
+def test_0_41_closure_in_lean_is_the_checker_its_theorem_and_the_data():
+    from certo import leanexport
+
+    d = _closed(_birkhoff()).certificate.to_dict()
+    text = leanexport.EXPORTERS["state_closure"](d)
+    assert not leanexport.check_emission(text)
+    code = text.split("-/", 1)[1]
+    for word in ("sorry", "native_decide", "axiom ", "import "):
+        assert word not in code.replace("no axiom beyond", ""), word
+    assert "theorem closed" in text and "decide +kernel" in text
+    try:
+        leanexport.EXPORTERS["state_closure"](_closed(_kempe_ring(5)).certificate.to_dict())
+        raise AssertionError("exported a reduction that does not close")
+    except leanexport.NotExportable:
+        pass
+
+
+def test_0_41_parts_that_do_not_cover_are_refused_with_a_certificate():
+    from certo import CoverSpec, Verdict, api, verify
+
+    r = api.run("cover", CoverSpec(universe=[1, 2, 3, 4], parts=[[1, 2], [2, 3]]),
+                self_check="all")
+    assert r.verdict is Verdict.REFUTED and r.certificate.kind == "cover_refusal"
+    assert r.category == "refutation" and r.replayable
+    assert r.meta["at_fault"] == {"foreign": [], "missed": ["4"],
+                                  "doubled": [["2", [0, 1]]]}
+    assert verify(r.certificate).ok
+    # refusing parts that DO cover is not possible
+    assert not _forge(r.certificate, lambda p: p.update(
+        parts=[[1, 2], [3, 4]], problems={"foreign": [], "missed": [], "doubled": []})).ok
+    assert not _forge(r.certificate, lambda p: p["problems"]["missed"].clear()).ok
+    # and a refusal with nothing to replay says that it is one
+    from certo.status import Result, Status
+
+    bare = Result("x", Status.SAT, Verdict.REFUTED, "e", 0.0)
+    assert bare.category == "validation_refusal" and not bare.replayable
+
+
+def test_0_41_a_size_cap_can_hold_at_every_step_of_a_repair():
+    from certo import CoverSpec, Verdict, api, verify
+
+    E = [(0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3)]
+    apart = {"e%d%d" % e: list(e) for e in E}
+    steps = [{"before": apart, "withdraw": list(apart), "insert": {"K": [0, 1, 2, 3]}},
+             {"withdraw": ["K"], "insert": {"T": [0, 1, 2], "a": [0, 3], "b": [1, 3],
+                                            "c": [2, 3]}}]
+    base = dict(universe=E, parts=[], cliques=True, repair=steps, max_size=3)
+    r = api.run("cover", CoverSpec(**base), self_check="all")
+    assert r.verdict is Verdict.PROVED and r.meta["size_scope"] == "final"
+    each = api.run("cover", CoverSpec(**base, max_size_each_step=True), self_check="all")
+    assert each.verdict is Verdict.REFUTED and each.certificate.payload["step"] == 0
+    assert "K" in each.detail and verify(each.certificate).ok
+    # the weaker certificate cannot be promoted by declaring the stronger
+    assert not _forge(r.certificate, lambda p: p.update(max_size_each_step=True)).ok
+    ok = api.run("cover", CoverSpec(**dict(base, max_size=4), max_size_each_step=True),
+                 self_check="all")
+    assert ok.verdict is Verdict.PROVED and ok.meta["size_scope"] == "all_steps"
+
+
+def test_0_41_a_weighted_assignment_is_the_best_one():
+    """Against every assignment there is, exactly, in both senses."""
+    import random
+    from fractions import Fraction as F
+    from itertools import product
+
+    from certo import AssignmentSpec, api, verify
+
+    rng = random.Random(41)
+    kinds = set()
+    for _ in range(120):
+        I = ["i%d" % a for a in range(rng.randint(1, 5))]
+        R = ["r%d" % a for a in range(rng.randint(1, 3))]
+        al = {i: [r for r in R if rng.random() < .7] for i in I}
+        caps = {r: rng.randint(0, 3) for r in R}
+        w = {i: {r: F(rng.randint(-6, 9), rng.choice([1, 2, 3])) for r in al[i]} for i in I}
+        sense, every = rng.choice(["max", "min"]), rng.random() < .4
+        best = None
+        for ch in product(*[[None] + al[i] for i in I]):
+            if (every or sense == "min") and None in ch:
+                continue
+            if any(ch.count(r) > caps[r] for r in R):
+                continue
+            v = sum((w[i][r] for i, r in zip(I, ch) if r), F(0))
+            best = v if best is None else (max if sense == "max" else min)(best, v)
+        r = api.run("assign", AssignmentSpec(items=I, allowed=al, capacities=caps,
+                                             weights=w, sense=sense, complete=every),
+                    self_check="all")
+        kinds.add(r.certificate.kind)
+        if best is None:                       # they do not all fit: Hall says so
+            assert r.certificate.kind == "assignment" and r.verdict.value == "refuted"
+        else:
+            assert F(r.meta["value"]) == best and verify(r.certificate).ok
+    assert kinds == {"assignment", "weighted_assignment"}
+
+
+def test_0_41_a_solver_that_does_not_read_its_clock_is_stopped():
+    """x^3 + y^3 = z^3: z3 has no answer, and may take seconds to notice that
+    its half second is over. The budget is the call's now."""
+    import time
+
+    import z3
+
+    from certo import Limits, Spec, Verdict, isolated
+    from certo.engines import smt
+
+    x, y, z = z3.Ints("x y z")
+    s = Spec().assume("pos", z3.And(x > 1, y > 1, z > 1))
+    s.claim(x * x * x + y * y * y != z * z * z)
+    t0 = time.monotonic()
+    r = smt.prove(s, Limits(timeout_ms=500))
+    assert r.verdict is Verdict.INCONCLUSIVE and r.certificate is None
+    assert time.monotonic() - t0 < 0.5 + isolated.START_S
+    # what does have an answer keeps it: a model, and a core with its names
+    s = Spec().assume("pos", z3.And(x > 1, y > x, z > 1))
+    r = smt.prove(s.claim(x * x + y * y != z * z), Limits(timeout_ms=5000))
+    ce = r.meta["counterexample"]
+    assert ce["x"] ** 2 + ce["y"] ** 2 == ce["z"] ** 2
+    s = Spec().assume("a", x >= 2).assume("b", y >= 3).assume("idle", z >= 0)
+    r = smt.prove(s.claim(x * y >= 6), Limits(timeout_ms=5000))
+    assert r.verdict is Verdict.PROVED and r.meta["hypotheses_dropped"] == ["idle"]
+    assert not isolated.risky([x + 2 * y >= 0]) and isolated.risky([x * y >= 0])
+
 
 
 if __name__ == "__main__":

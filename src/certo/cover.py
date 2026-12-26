@@ -322,13 +322,22 @@ def repair_text(problems) -> str:
     return "; ".join(out)
 
 
-def check_repairs(repair, universe, cliques=False):
+def check_repairs(repair, universe, cliques=False, each_max=None):
     """One repair, or a SEQUENCE of them: each step checked against the
     partition the previous one left, with an owner frozen at any step frozen
     for every later one, and the last step's universe the declared one.
-    Returns `check_repair`'s shape, `step` naming the first step that fails."""
+    Returns `check_repair`'s shape, `step` naming the first step that fails.
+    `each_max` caps the size of a part in EVERY partition of the sequence,
+    the one received included; a cap on the last one is not this."""
+    def too_big(parts):
+        big = sorted(str(o) for o, p in parts.items() if len(p) > each_max) \
+            if each_max is not None else []
+        return [("cover.repair.too_big", {"owners": big, "cap": each_max})] if big else []
+
     if isinstance(repair, dict):
-        return dict(check_repair(repair, universe, cliques), step=None)
+        rep = dict(check_repair(repair, universe, cliques), step=None)
+        big = too_big(repair.get("before") or {}) or too_big(rep["final"])
+        return dict(rep, ok=rep["ok"] and not big, problems=rep["problems"] + big)
     steps = list(repair or [])
     if not steps or "before" not in steps[0]:
         return {"ok": False, "problems": [("cover.repair.no_start", {})],
@@ -349,6 +358,9 @@ def check_repairs(repair, universe, cliques=False):
         last = k == len(steps) - 1
         rep = check_repair(dict(step, before=current, frozen=sorted(frozen)),
                            universe if last else sorted(here), cliques)
+        big = (too_big(current) if k == 0 else []) or too_big(rep["final"])
+        if big:
+            rep = dict(rep, ok=False, problems=rep["problems"] + big)
         if not rep["ok"]:
             return dict(rep, step=k)
         current = {o: rep["final"][o] for o in rep["order"]}

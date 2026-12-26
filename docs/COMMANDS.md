@@ -1,4 +1,4 @@
-# The sixty-two commands
+# The sixty-three commands
 
 Grouped by the question they answer, in the same order and the same words as
 `certo commands` prints in your terminal. If the two ever disagree, the
@@ -1734,6 +1734,83 @@ relaxation's optimum, NOT a physical packing" -- and is PROVED only when the
 physical assignment reaches the target, REFUTED when the Hall bound is below
 it, and INCONCLUSIVE in between.
 
+**Weights** *(0.41)*: `weights={item: w}` or `{item: {receiver: w}}`, exact,
+asks for the BEST assignment and not the largest. `sense="max"` leaves an item
+out when that weighs more, unless `complete=True`; `sense="min"` reads the
+weights as costs and places every item; `target` is then a total weight. The
+certificate, `weighted_assignment`, holds a price per item and per receiver
+slot with `item + receiver >= weight` on every allowed pair, so no assignment
+weighs more than all the prices together -- and this one weighs exactly that.
+When not every item fits and every item must, the answer is REFUTED with the
+Hall set of the unweighted question. Weights and `resources` do not combine.
+`examples/assignment_weighted.py`.
+
+### `certo closure`
+
+**Question** — A state is excluded when some move is such that, whatever the
+response, some choice leads to a state excluded before. Does every target end
+up excluded?
+**Spec** — `ClosureSpec`
+**Answers** — the exclusions, in rounds; or a set of states no move excludes,
+with the target in it
+**Certificate** — `state_closure`, **solver-free**: the targets and the
+initial exclusions rebuilt from the model, every response enumerated again,
+and each exclusion made to lean only on EARLIER rounds
+**Not established** — that the model is your object. That a graph answers a
+move with one of the listed responses, and that a renaming or a reordering
+changes nothing about it, is the mathematics that stays with you.
+
+The rule is the one behind Kempe exchanges, reducible configurations and
+extensions of a precolouring: a state is a word of colours on the boundary, a
+move is two colours, a response pairs the ends the two-coloured paths join,
+and a choice is a nonempty set of those paths to switch.
+
+    ClosureSpec(positions=6, colours=3, responses="noncrossing",
+                targets="all",
+                initial={"extends": {"vertices": VERTICES}, "among": "states"})
+
+| Field | What it says |
+|---|---|
+| `positions`, `colours` | a state is a word of that length in those colours |
+| `responses` | which pairings the hidden part may answer with: `"signed"` (ends of equal colour have opposite `signs`, of different colour the same), `"noncrossing"` (positions in cyclic order), `"any"` |
+| `signs`, `blocks` | a side per position; lists of positions whose order does not matter |
+| `renaming` | the names of the colours do not matter (default) |
+| `targets` | words, digits fixed and lower-case letters free (`"0120aa"`), or `"all"` |
+| `initial` | `{"distinct": [positions]}`, `{"words": [...]}`, or `{"extends": {"vertices": [...]}}` -- the colouring extends to that piece, each vertex a list of edges, a position or a name. `"among": "states"` asks it of every state, not only of the targets |
+| `rounds` | exclusions found elsewhere, `[["word:ab", ...], ...]` |
+
+A target is a state only if every pair of colours has some response; one that
+does not is an error in the model, reported, never an exclusion for lack of
+an answer.
+
+`examples/closure_birkhoff.py` is Birkhoff's diamond: 31 boundary colourings,
+16 that extend, 15 exclusions in five rounds. `examples/closure_kempe_gap.py`
+does NOT close: five states answer every move without leaving the five. That
+refutes the rule on this model. It does not say that some object has those
+states.
+
+* `--rounds FILE` -- replay exclusions found elsewhere (a certo certificate or
+  JSON with `rounds`; MCP `rounds_path`). Rounds that check and do not reach
+  every target are INCONCLUSIVE, with the targets left; one that does not
+  check is named with the response it fails against.
+* `--no-prune` keeps every exclusion found; by default only those the targets
+  need stay. The count is not claimed to be the least.
+* `--max-states N` -- the search stops there and says so (default 200,000).
+
+**A system in code.** When the model does not fit the fields above, give
+`moves(state)`, `respond(state, move)`, `outcomes(state, move, response)` and
+optionally `canon(state)`. The certificate then holds the TABLE those
+functions wrote. The game on the table is checked in full; that the table
+lists every response is assumed, so `verify` answers with degree `relative`
+and names the assumption.
+
+**In Lean.** `certo export closure.json --lean` writes a file that imports
+nothing: a checker of such games, the theorem that a replay evaluating to
+`true` proves the conclusion, the data, and `decide +kernel`. What it leaves
+to you is one hypothesis, `Realizable`: the states your objects show are
+closed under the symmetries and answer each move with one of the pairings. The
+pairings are enumerated inside Lean, never taken from the certificate.
+
 ### `certo pin`
 
 **Question** — A cover gives `cp(G) <= X` and an LP gives `cp(G) >= X`: can the
@@ -2261,10 +2338,10 @@ re-derives the whole change from the certificate.
 carries `before`, each later one starts from the partition the previous left
 (owners as they were renamed there), and an owner frozen at any step stays
 frozen for every later one -- a freeze for one step only is another contract.
-A refused change is REFUTED **without a certificate**: the detail names the
-step, the edge and the owner (`cover.repair.takes_other`), or the balance
-(`cover.repair.balance`), and `meta.repair_problems` lists the keys -- a
-rejection of the data, not a certificate of inadmissibility.
+A refused change is REFUTED with a `repair_refusal` certificate: the detail
+names the step, the edge and the owner (`cover.repair.takes_other`), or the
+balance (`cover.repair.balance`), and `meta.repair_problems` lists the keys --
+a rejection of THIS data, not a proof that no change would do.
 
 ---
 
@@ -2278,6 +2355,13 @@ choice, and `verify` checks each against its children: optimality and
 exhaustiveness, solver-free (`examples/clique_partition_minimum.py`: the
 octahedron needs four cliques). Up to 62 elements; `--max-states` bounds the
 table.
+
+**A refused cover is sealed too** *(0.41)*. Parts that miss, repeat or invent
+an element return a `cover_refusal` certificate: the same data and the
+elements at fault, counted again by `verify`
+(`examples/cover_refused.py`). In a sequence of repairs `max_size` bounds the
+FINAL partition; with `max_size_each_step=True` it also bounds the one
+received and the one each step leaves, and the step that breaks it is named.
 
 **A refused repair is sealed.** A repair that is not admissible returns a
 `repair_refusal` certificate -- the change, the step that fails and why -- and

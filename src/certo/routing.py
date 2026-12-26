@@ -38,7 +38,7 @@ SPEC_OF = {
     "audit": "*", "reduce": "SymmetrySpec", "matrix": "MatrixSpec", "solve": "LinearSystemSpec",
     "quotient": "EquitableQuotientSpec", "cone": "ConeSpec",
     "semigroup": "SemigroupSpec", "profile": "ProfileSpec",
-    "columns": "CliqueLPSpec", "atlas": "AtlasSpec", "nonneg": "NonnegSpec", "pin": "PinSpec", "assign": "AssignmentSpec",
+    "columns": "CliqueLPSpec", "atlas": "AtlasSpec", "nonneg": "NonnegSpec", "pin": "PinSpec", "assign": "AssignmentSpec", "closure": "ClosureSpec",
     "range": "Spec", "cycle": "CycleSpec",
     "bind": "BindSpec", "covering": "CoveringSpec", "roles": "RoleSpec",
     "step": "StepSpec",
@@ -46,7 +46,7 @@ SPEC_OF = {
 
 #: Which commands leave a certificate that re-checks with NO solver.
 SOLVER_FREE = {
-    "cone", "semigroup", "columns", "atlas", "nonneg", "pin", "assign", "profile", "quotient", "range", "cycle", "solve", "matrix", "reduce", "farkas", "parametric", "peak", "entry", "moment", "ratio", "exists", "covering", "roles", "step",
+    "cone", "semigroup", "columns", "atlas", "nonneg", "pin", "assign", "closure", "profile", "quotient", "range", "cycle", "solve", "matrix", "reduce", "farkas", "parametric", "peak", "entry", "moment", "ratio", "exists", "covering", "roles", "step",
     "cover", "ideal", "eliminate", "sos", "number", "order", "bounds",
     "cases",
 }
@@ -101,6 +101,7 @@ BY_QUESTION = (
         ("commands.q.cases", "cases"),
         ("commands.q.shrink", "shrink"),
         ("commands.q.witnesses", "sweep --witnesses"),
+        ("commands.q.closure", "closure"),
         ("commands.q.enum", "enum"),
     )),
     ("commands.group.algebra", (
@@ -239,7 +240,7 @@ TIER = {
     "mixed": YES, "farkas": YES, "ratio": YES, "parametric": YES,
     "peak": YES, "entry": YES, "moment": YES, "cover": YES, "exists": YES,
     "cases": YES, "number": YES, "sos": YES, "ideal": YES, "eliminate": YES,
-    "matrix": YES, "solve": YES, "quotient": YES, "cone": YES, "semigroup": YES, "profile": YES, "columns": YES, "atlas": YES, "nonneg": YES, "pin": YES, "assign": YES, "reduce": YES,
+    "matrix": YES, "solve": YES, "quotient": YES, "cone": YES, "semigroup": YES, "profile": YES, "columns": YES, "atlas": YES, "nonneg": YES, "pin": YES, "assign": YES, "closure": YES, "reduce": YES,
     "order": YES, "bounds": YES, "check": YES, "enum": YES, "shrink": YES,
     "range": YES, "cycle": YES, "covering": YES, "roles": YES, "step": YES,
 
@@ -298,13 +299,13 @@ KIND_OF = {
     "solve": "linear_system", "quotient": "equitable_quotient",
     "cone": "toric_cone", "semigroup": "affine_semigroup", "profile": "capacity_profile",
     "columns": "clique_lp", "atlas": "parametric_atlas",
-    "nonneg": "polynomial_nonneg", "pin": "pinned_value", "assign": "assignment",
+    "nonneg": "polynomial_nonneg", "pin": "pinned_value", "assign": ("assignment", "weighted_assignment"), "closure": "state_closure",
     "range": "variable_range",
     "cycle": "dependency_cycle", "bind": "lean_binding",
     "covering": "conditioned_cover", "roles": "role_transport", "step": "bound_step",
     "family": "family_extremum", "ratio": "ratio_bound",
     "moment": "first_moment", "entry": "first_entry", "exists": ("drat", "cnf_model", "exact_cover"),
-    "cover": ("exact_cover", "repair_refusal", "recurrence_table", "sat_optimum"), "sos": "sos", "number": "number",
+    "cover": ("exact_cover", "repair_refusal", "cover_refusal", "recurrence_table", "sat_optimum"), "sos": "sos", "number": "number",
     # A satisfiable CNF gives a model; an unsatisfiable one gives the proof.
     "cases": ("drat", "cnf_model"), "enum": "graph_set",
     # A sweep over a graph family, any finite domain, or with the orbits of
@@ -348,6 +349,7 @@ RUNNERS = {
     "nonneg": ("certo.engines.algebra", "nonneg"),
     "pin": ("certo.engines.algebra", "pin"),
     "assign": ("certo.engines.algebra", "assign"),
+    "closure": ("certo.engines.closure", "closure"),
     # `range` stays out on purpose: it needs `--var`, which is a decision
     # `ask` cannot make. `cycle` and `bind` need nothing, so routing them
     # is the whole point of having one entry point.

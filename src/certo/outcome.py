@@ -104,6 +104,8 @@ def _state(res):
         return "ALGEBRAIC_CONDITION_DERIVED", "a resultant: necessary for a common root"
     if cmd in ("sweep", "cases") and v == "proved":
         return "FINITE_DOMAIN_COVERED", "every case of the finite domain checked"
+    if cmd == "closure" and v == "proved":
+        return "FINITE_DOMAIN_COVERED", "every target state excluded by the rule"
     if cmd == "check" and v == "satisfiable":
         return "HYPOTHESES_VERIFIED", "a model of the hypotheses: the regime is inhabited"
     if cmd == "assign" and v == "proved":
@@ -129,6 +131,8 @@ def _state(res):
     if v == "refuted":
         if kind == "model":
             return "COUNTEREXAMPLE", "hypotheses hold, the claim fails, at this point"
+        if cert is None:
+            return "REFUTED", "the input was checked here and refused; nothing to replay"
         return "REFUTED", "the claim is false, with its witness"
     if v == "unsatisfiable":
         return "INFEASIBLE", "no object satisfies the constraints"

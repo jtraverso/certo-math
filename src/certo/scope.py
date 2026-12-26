@@ -91,6 +91,9 @@ def _cover(p):
     out = [t("scope.cover_not_minimum")]
     if p.get("repair"):
         steps = p["repair"] if isinstance(p["repair"], list) else [p["repair"]]
+        if p.get("max_size") is not None:
+            out.append(t("scope.cover_size_steps" if p.get("max_size_each_step")
+                         else "scope.cover_size_final", cap=p["max_size"]))
         out.append(t("scope.cover_repair",
                      n=sum(len(s.get("withdraw") or []) for s in steps)))
     return out
@@ -163,7 +166,15 @@ def _semigroup(p):
     return [t("scope.semigroup_counts")]
 
 
+def _closure(p):
+    # STATES, NOT OBJECTS: that a graph answers with one of the listed
+    # responses, and that a choice is realised, is not said here.
+    return [t("scope.closure_table" if p["model"]["kind"] == "table"
+              else "scope.closure_words")]
+
+
 SCOPES = {
+    "state_closure": _closure,
     "affine_semigroup": _semigroup, "conditioned_cover": _covering,
     "synth_optimum": _synth_optimum,
     "parametric_bound": _parametric, "polynomial_nonneg": _nonneg,

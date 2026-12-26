@@ -636,6 +636,30 @@ def cmd_assign(args):
     return rc
 
 
+def cmd_closure(args):
+    from .engines import closure
+    from .spec import ClosureSpec, load_spec
+
+    spec = load_spec(args.spec, ClosureSpec)
+    rounds = _rounds_from(args.rounds) if args.rounds else None
+    return emit(closure.closure(spec, limits_from(args), spec_path=args.spec,
+                                rounds=rounds, prune=not args.no_prune,
+                                max_states=args.max_states), args)
+
+
+def _rounds_from(path):
+    """The exclusions in a file: a certificate, `{"rounds": [...]}` or the
+    list itself."""
+    from . import store
+
+    data = store.read_json(path)
+    if isinstance(data, dict):
+        data = (data.get("payload") or data).get("rounds")
+    if not isinstance(data, list):
+        raise ValueError(t("cli.closure.no_rounds", path=path))
+    return data
+
+
 def cmd_pin(args):
     from .engines import algebra
     from .spec import PinSpec, load_spec
@@ -3458,6 +3482,20 @@ def build_parser():
     sp.add_argument("--top", type=int, default=20, metavar="K",
                     help="how many placements to print (0: all)")
     sp.set_defaults(func=cmd_assign)
+    sp = add("closure", "a finite game on states: is every target excluded, "
+                        "round by round, whatever the response -- Kempe "
+                        "switches, reducibility -- or which states resist?")
+    sp.add_argument("spec", help=".py file returning a ClosureSpec")
+    sp.add_argument("--rounds", metavar="FILE",
+                    help="exclusions found elsewhere (a certificate, or JSON "
+                         "with `rounds`), replayed instead of searching")
+    sp.add_argument("--no-prune", action="store_true", dest="no_prune",
+                    help="keep every exclusion found, not only those the "
+                         "targets need")
+    sp.add_argument("--max-states", type=int, default=None, dest="max_states",
+                    help="how many states the search may meet "
+                         "(default 200,000)")
+    sp.set_defaults(func=cmd_closure)
     sp = add("pin", "a value pinned from both sides: cp(G) <= X by a cover, "
                     ">= X by a clique LP rounded up, both tied to ONE graph")
     sp.add_argument("spec", help=".py file returning a PinSpec")

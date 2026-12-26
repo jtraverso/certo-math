@@ -29,6 +29,9 @@ Families, by certificate kind:
     parametric_bound           ParametricSpec: parameters, objective, constraints
     exact_cover, sat_optimum,  CoverSpec or HypergraphSpec: the universe, the
     recurrence_table           candidates (or parts), exact or not
+    state_closure              ClosureSpec: the model, its targets, what is
+                               initial; for a system in code, its functions
+                               called again on every entry of the table
     drat, cnf_model            CNFSpec: the clauses
     lp_dual, gap               LPSpec, PackingSpec, HypergraphSpec, CoverSpec:
                                the normalised program (`same_program`)
@@ -66,12 +69,13 @@ FAMILIES = {
     "ratio_bound": "ratio", "resultant": "resultant", "integer_peak": "peak",
     "bound_step": "step", "parametric_bound": "parametric",
     "parametric_family": "pfamily",
+    "state_closure": "closure", "cover_refusal": "cover",
 }
 
 #: families whose certificate carries the whole obligation
 WHOLE = ("ideal", "nonneg", "cover", "cnf", "lp", "atlas", "covering", "roles",
          "system", "sos", "synth", "ratio", "resultant", "peak", "step",
-         "parametric", "pfamily")
+         "parametric", "pfamily", "closure")
 
 
 # --- canonical pieces ---------------------------------------------------------
@@ -141,6 +145,13 @@ def _pfamily(ring, P, box, sense, free, region, objective, constraints, claim):
                                    s, _poly_key(P(rhs))]
                                   for n, row, s, rhs in constraints),
             "claim": None if claim is None else _poly_key(P(claim))}
+
+
+def _closure_parts(model) -> dict:
+    """What a finite game asks: everything in its model, the targets as the
+    set of states they are and not as they were written."""
+    out = {k: v for k, v in model.data.items() if k != "targets"}
+    return dict(out, targets=list(model.targets()))
 
 
 def _of_cert(cert) -> dict:
@@ -250,8 +261,12 @@ def _of_cert(cert) -> dict:
                         for n, (lo, hi) in p["box"].items()},
                 "region": {n: _poly_key(Poly.parse(vs, g))
                            for n, g in (p.get("region") or {}).items()}}
+    if fam == "closure":
+        from .closure import model_of
+
+        return _closure_parts(model_of(p["model"]))
     if fam == "cover":
-        if kind == "exact_cover":
+        if kind in ("exact_cover", "cover_refusal"):
             pool, how = p["parts"], ("partition" if p.get("exact") else "cover")
         elif kind == "sat_optimum":
             pool, how = p["candidates"], p["problem"]
@@ -401,6 +416,15 @@ def _of_spec(spec, family, cert=None) -> dict:
                         [str(v) for v in (getattr(spec, "free", None) or [])],
                         list(getattr(spec, "region", None) or []),
                         spec.objective, spec.constraints, getattr(spec, "claim", None))
+    if family == "closure":
+        from . import closure as C
+        from .engines.closure import _model
+
+        model = _model(spec)
+        if isinstance(model, C.CallableModel):
+            table = (cert.payload["model"].get("states") or {}) if cert is not None else {}
+            model = C.TableModel(model.retold(table))
+        return _closure_parts(model)
     if family == "ideal":
         from .engines.algebra import ideal_polynomials
 
@@ -579,7 +603,7 @@ def _of_spec(spec, family, cert=None) -> dict:
             if problem is None and spec.problem == "matching":
                 problem = "packing"
             spec = spec.to_packing() if spec.problem == "matching" else spec.to_cover()
-        if cert is not None and cert.kind == "exact_cover":
+        if cert is not None and cert.kind in ("exact_cover", "cover_refusal"):
             pool = list(spec.parts or [])
         else:
             pool = list(spec.candidates or spec.parts or [])

@@ -84,6 +84,8 @@ counterexamples can be spurious (`nu = -1/2`). Declare them with `z3.Int` /
 | `BoundSpec` | `bounds` |
 | `NonnegSpec` | `nonneg` |
 | `PinSpec` | `pin` |
+| `AssignmentSpec` | `assign` |
+| `ClosureSpec` | `closure` |
 | `OrderSpec` | `order` |
 | `BisectSpec` | `bisect` |
 

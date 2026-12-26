@@ -27,7 +27,8 @@ from __future__ import annotations
 import json
 import time
 
-from ..certificate import (cover_certificate, ideal_certificate,
+from ..certificate import (cover_certificate, cover_refusal_certificate,
+                           ideal_certificate,
                            number_certificate, parametric_bound_certificate,
                            family_extremum_certificate,
                            first_entry_certificate,
@@ -98,8 +99,16 @@ def cover(spec, limits: Limits | None = None, spec_path: str = "",
     report = None
     repair = getattr(spec, "repair", None)
     given = list(spec.parts or [])
+    each_max = None
+    if getattr(spec, "max_size_each_step", False):
+        if spec.max_size is None or repair is None:
+            return Result("cover", Status.OUT_OF_THEORY, Verdict.INCONCLUSIVE,
+                          ENGINE_COVER, 0.0, None,
+                          detail=t("cover.each_step_needs"))
+        each_max = int(spec.max_size)
     if repair is not None:
-        rep = check_repairs(repair, universe, cliques=spec.cliques)
+        rep = check_repairs(repair, universe, cliques=spec.cliques,
+                            each_max=each_max)
         if not rep["ok"]:
             # The change is not admissible, whatever the final cover is.
             why = repair_text(rep["problems"])
@@ -118,6 +127,8 @@ def cover(spec, limits: Limits | None = None, spec_path: str = "",
                 [list(u) if isinstance(u, (tuple, list)) else u for u in universe],
                 bool(spec.cliques), serial, rep.get("step"),
                 _serial_problems(rep["problems"]))
+            if each_max is not None:
+                cert.payload["max_size_each_step"] = each_max
             return Result("cover", Status.SAT, Verdict.REFUTED, ENGINE_COVER,
                           (time.perf_counter() - t0) * 1000, cert,
                           detail=t("engine.cover.repair_refused", why=why),
@@ -148,8 +159,17 @@ def cover(spec, limits: Limits | None = None, spec_path: str = "",
         else:
             detail = t("engine.cover.doubled", n=len(out["doubled"]),
                        names=", ".join(map(str, out["doubled"][:4])))
+        # The refusal is sealed like the acceptance: the same data, and
+        # `verify` counts it again and finds the same elements at fault.
+        cert = cover_refusal_certificate(
+            [list(u) if isinstance(u, (tuple, list)) else u for u in universe],
+            [[list(e) if isinstance(e, (tuple, list)) else e for e in part]
+             for part in parts], spec.exact, out, spec.title,
+        ).stamp(spec_path or None)
+        meta["at_fault"] = {k: cert.payload["problems"][k][:20]
+                            for k in ("foreign", "missed", "doubled")}
         return Result("cover", Status.SAT, Verdict.REFUTED, ENGINE_COVER, ms,
-                      None, detail=detail, meta=meta)
+                      cert, detail=detail, meta=meta)
 
     cert = cover_certificate(
         universe=[list(u) if isinstance(u, (tuple, list)) else u
@@ -174,6 +194,11 @@ def cover(spec, limits: Limits | None = None, spec_path: str = "",
                                       for o in s.get("frozen") or []}))
         if len(steps) > 1:
             detail += " " + t("engine.cover.repair_steps", n=len(steps))
+        if spec.max_size is not None:
+            meta["size_scope"] = "final" if each_max is None else "all_steps"
+        if each_max is not None:
+            cert.payload["max_size_each_step"] = True
+            detail += " " + t("engine.cover.each_step", cap=each_max)
     return Result("cover", Status.UNSAT, Verdict.PROVED, ENGINE_COVER, ms,
                   cert, detail=detail, meta=meta)
 
@@ -799,6 +824,61 @@ def pin(spec, limits: Limits | None = None, spec_path: str = "") -> Result:
                   meta={"value": None, "lower": L, "upper": X})
 
 
+def _assign_weighted(spec, items, allow, caps, t0, spec_path):
+    """The best assignment with weights and the potentials that prove it;
+    None when every item has to be placed and that is impossible."""
+    from fractions import Fraction
+
+    from .. import assignment as A
+    from ..certificate import weighted_assignment_certificate
+    from ..exact import to_fraction
+
+    ms = lambda: (time.perf_counter() - t0) * 1000  # noqa: E731
+    try:
+        if spec.sense not in ("max", "min"):
+            raise A.NotAnAssignment(t("assign.sense", got=str(spec.sense)))
+        if getattr(spec, "resources", None) is not None:
+            raise A.NotAnAssignment(t("assign.weights_physical"))
+        w = A.normalise_weights(items, allow, spec.weights)
+        target = None if spec.target is None else to_fraction(spec.target)
+    except (A.NotAnAssignment, TypeError, ValueError) as e:
+        return Result("assign", Status.OUT_OF_THEORY, Verdict.INCONCLUSIVE,
+                      ENGINE_COVER, ms(), None, detail=str(e))
+    sign = 1 if spec.sense == "max" else -1
+    complete = bool(spec.complete) or sign < 0
+    out = A.solve_weighted(items, allow, caps, w if sign > 0 else {
+        i: {r: -x for r, x in row.items()} for i, row in w.items()}, complete)
+    if out is None:
+        return None
+    got, u, v = out
+    value = sum((w[i][r] for i, r in got.items()), Fraction(0))
+    reached = None if target is None else (
+        value >= target if sign > 0 else value <= target)
+    payload = {
+        "items": items, "allowed": allow, "capacities": caps,
+        "weights": {i: {r: str(x) for r, x in row.items()} for i, row in w.items()},
+        "sense": spec.sense, "complete": complete,
+        "assignment": dict(sorted(got.items())), "value": str(value),
+        "potentials": {"items": {i: str(sign * x) for i, x in u.items()},
+                       "receivers": {r: str(sign * x) for r, x in v.items()}},
+        "target": None if target is None else str(target), "reached": reached,
+        "title": spec.title}
+    cert = weighted_assignment_certificate(payload).stamp(spec_path or None)
+    detail = t("engine.assign.weighted_max" if sign > 0 else "engine.assign.weighted_min",
+               value=str(value), n=len(got), items=len(items))
+    meta = {"value": str(value), "size": len(got), "items": len(items),
+            "sense": spec.sense, "optimality_certified": True}
+    if target is None:
+        return Result("assign", Status.SAT, Verdict.SATISFIABLE, ENGINE_COVER,
+                      ms(), cert, detail=detail, meta=meta)
+    if reached:
+        return Result("assign", Status.SAT, Verdict.PROVED, ENGINE_COVER, ms(),
+                      cert, detail=detail, meta=meta)
+    return Result("assign", Status.UNSAT, Verdict.REFUTED, ENGINE_COVER, ms(),
+                  cert, detail=t("engine.assign.weighted_short",
+                                 target=str(target)) + " " + detail, meta=meta)
+
+
 def _assign_physical(spec, items, allow, caps, got, U, b, target, payload, t0,
                      spec_path, limits):
     """`assign` with `resources`: the relaxation (the flow and its Hall
@@ -867,6 +947,15 @@ def assign(spec, limits: Limits | None = None, spec_path: str = "") -> Result:
         return Result("assign", Status.OUT_OF_THEORY, Verdict.INCONCLUSIVE,
                       ENGINE_COVER, (time.perf_counter() - t0) * 1000, None,
                       detail=str(e))
+    if getattr(spec, "weights", None) is not None:
+        weighted = _assign_weighted(spec, items, allow, caps, t0, spec_path)
+        if weighted is not None:
+            return weighted
+        # Every item has to be placed and they do not fit: the count says so,
+        # and its Hall set is the reason.
+        from dataclasses import replace
+
+        spec = replace(spec, weights=None, target=len(items))
     got, U = A.solve(items, allow, caps)
     b = A.bound(items, allow, caps, U)
     target = None if spec.target is None else int(spec.target)

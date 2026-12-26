@@ -1340,6 +1340,9 @@ class CoverSpec:
     # [owners], "new": [resources added], "balance": insert - withdraw}.
     # `parts` is then derived (kept, then inserted) and may be left empty.
     repair: object = None            # a dict, or a LIST of steps
+    # `max_size` caps the FINAL parts. With this it also caps every partition
+    # on the way: the one received and the one each step leaves.
+    max_size_each_step: bool = False
 
     def __post_init__(self):
         """Elements are identified by how they print (`cover._key`): two
@@ -1810,6 +1813,64 @@ class AssignmentSpec:
     # -- a matching per host -- and an assignment the flow finds that repeats
     # one is the relaxation's optimum, NOT a physical packing, and is said so.
     resources: dict | None = None
+    # item -> a weight, or item -> {receiver: weight}, exact. The question is
+    # then the BEST assignment and not the largest: `sense="max"` leaves an
+    # item out when that is better, unless `complete`; `sense="min"` reads
+    # them as costs and places every item. `target` is a total weight.
+    weights: dict | None = None
+    sense: str = "max"
+    complete: bool = False           # every item has to be placed
+
+
+@dataclass
+class ClosureSpec:
+    """A finite game on states: is every target excluded, round by round?
+
+    A state is excluded when some move is such that, whatever the response,
+    some choice leads to a state excluded earlier. `initial` are excluded
+    from the start; nothing leans on a state of its own round.
+
+        ClosureSpec(positions=6, colours=3, responses="noncrossing",
+                    targets="all",
+                    initial={"extends": {"vertices": [[0, 5, "e"], ...]},
+                             "among": "states"})
+
+    As DATA (above), a state is a word: the colour at each position. A move
+    is two colours, a response pairs the ends that have them, a choice is a
+    nonempty set of those pairs whose colours are exchanged -- a Kempe
+    switch. `responses` says which pairings the hidden part may use:
+    `"signed"` (equal colours on opposite `signs`, different on the same),
+    `"any"`, `"noncrossing"` (positions in cyclic order). Words that differ by
+    a renaming of the colours, or by the order inside a block, are one state.
+
+    `targets`: words, digits fixed and letters free (`"0120aa"`), or
+    `"all"`. `initial`: `{"distinct": [positions]}` (all different),
+    `{"words": [...]}` or `{"extends": {"vertices": [...]}}` (the colouring
+    extends to that piece; each vertex lists its edges, a position or a
+    name); with `"among": "states"` it is asked of every state and not only
+    of the targets.
+
+    As CODE, for a system this does not say: `moves(state)`,
+    `respond(state, move)`, `outcomes(state, move, response)`, optionally
+    `canon(state)`, with `targets` a list of states and `initial` a list or a
+    predicate. The certificate then holds the table those functions wrote,
+    and that it lists every response is assumed, not checked.
+    """
+
+    targets: object                  # templates, "all", or a list of states
+    initial: object                  # see above
+    positions: int = 0
+    colours: int = 0
+    signs: list = None               # +1 / -1 per position, for "signed"
+    blocks: list = field(default_factory=list)  # positions without an order
+    responses: str = "any"           # "signed", "any" or "noncrossing"
+    renaming: bool = True            # the colours' names do not matter
+    rounds: object = None            # exclusions found elsewhere, to replay
+    moves: object = None             # the four callables of a system in code
+    respond: object = None
+    outcomes: object = None
+    canon: object = None
+    title: str = ""
 
 
 @dataclass

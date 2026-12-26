@@ -61,6 +61,7 @@ def project() -> Path | None:
 SPECS = (
     "farkas_linear.py",
     "affine_semigroup.py",
+    "closure_birkhoff.py",
 )
 
 
@@ -118,6 +119,18 @@ def _generated(limits):
     out.append(("semigroup_partial", algebra.affine_semigroup(SemigroupSpec(
         generators={"a": (1, 0), "b": (1, 1), "c": (1, 3)},
         points={"q": (2, 1)}), limits).certificate))
+    # a finite game of each other shape the exporter writes: sides and a block
+    # without order; letters in the targets, and initial states among them
+    from certo import ClosureSpec
+    from certo.engines.closure import closure
+
+    out.append(("closure_signed_block", closure(ClosureSpec(
+        positions=6, colours=3, signs=[1, 1, 1, -1, -1, -1], blocks=[[4, 5]],
+        responses="signed", targets="all",
+        initial={"distinct": [0, 1, 2], "among": "states"}), limits).certificate))
+    out.append(("closure_words", closure(ClosureSpec(
+        positions=4, colours=3, responses="any", targets=["aabb", "abab", "0110"],
+        initial={"words": ["0011", "0101", "0110", "0000"]}), limits).certificate))
     return out
 
 

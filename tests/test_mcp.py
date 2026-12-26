@@ -793,6 +793,7 @@ RENAMED = {
     ("status", "verify"): "verify_all",
     # a path on the MCP side, like `spec_path`: the server confines it
     ("nonneg", "witness"): "witness_path",
+    ("closure", "rounds"): "rounds_path",
 }
 
 
